@@ -544,25 +544,39 @@ async function renderWatch(id, startN) {
     drawList(ls, sc.n);
   }
 
-  // 폰 세로 화면 아래 장면 목차 (바뀐 게 있을 때만 다시 그림)
+  // 폰 세로 화면 아래 장면 목차 — 처음 한 번만 통째로 그리고, 그 뒤로는 바뀐 줄의 표시만 고침
+  // (예전엔 '본 곳'이 1초마다 늘 때마다 목록 전체를 다시 그려서 썸네일이 깜빡였음, 2026-12-03)
   let listKey = "";
+  let rowKeys = [];
+  function rowState(s, ls, curN) {
+    const now = s.n === curN, done = !!ls.scenes[s.n]?.done, ok = canGo(s);
+    const st = now ? `<span class="wl-now">보는 중</span>`
+      : done ? `<span class="wl-st ok" aria-label="봄">${icon("check", { size: 12, width: 3, color: "#FFFFFF" })}</span>`
+      : ok ? `<span class="wl-st"></span>`
+      : `<span class="wl-st lock" aria-label="아직 못 넘어가요">${icon("lock", { size: 11, width: 2.4, color: "#9C9B97" })}</span>`;
+    return { key: `${now ? 1 : 0}${done ? 1 : 0}${ok ? 1 : 0}`, cls: `wl-row ${now ? "cur" : ""} ${ok ? "" : "locked"}`, st };
+  }
   function drawList(ls, curN) {
-    const key = `${curN}|${scenes.map((s) => (ls.scenes[s.n]?.done ? 1 : 0)).join("")}|${Math.floor(limit())}|${completed}`;
+    const states = scenes.map((s) => rowState(s, ls, curN));
+    const key = `${curN}|${states.map((r) => r.key).join("")}`;
     if (key === listKey) return;
     const curChanged = listKey.split("|")[0] !== String(curN);
     listKey = key;
-    el.list.innerHTML = `<div class="wl-head"><h2>장면 목차</h2><span>${doneCount(scenes, ls)} / ${scenes.length} 봄</span></div>
-      <div class="wl-rows">${scenes.map((s) => {
-        const done = ls.scenes[s.n]?.done;
-        const ok = canGo(s);
-        const now = s.n === curN;
-        const st = now ? `<span class="wl-now">보는 중</span>`
-          : done ? `<span class="wl-st ok" aria-label="봄">${icon("check", { size: 12, width: 3, color: "#FFFFFF" })}</span>`
-          : ok ? `<span class="wl-st"></span>`
-          : `<span class="wl-st lock" aria-label="아직 못 넘어가요">${icon("lock", { size: 11, width: 2.4, color: "#9C9B97" })}</span>`;
-        return `<button class="wl-row ${now ? "cur" : ""} ${ok ? "" : "locked"}" data-n="${s.n}">
-          ${tile(s, "wl-tile")}<span class="wl-txt"><span class="no">${pad2(s.n)}</span><span class="tt">${esc(s.title)}</span></span>${st}</button>`;
-      }).join("")}</div>`;
+    const head = `${doneCount(scenes, ls)} / ${scenes.length} 봄`;
+    const rows = el.list.querySelectorAll(".wl-row");
+    if (rows.length !== scenes.length) {
+      el.list.innerHTML = `<div class="wl-head"><h2>장면 목차</h2><span class="wl-count">${head}</span></div>
+        <div class="wl-rows">${scenes.map((s, i) => `<button class="${states[i].cls}" data-n="${s.n}">
+          ${tile(s, "wl-tile")}<span class="wl-txt"><span class="no">${pad2(s.n)}</span><span class="tt">${esc(s.title)}</span></span>${states[i].st}</button>`).join("")}</div>`;
+    } else {
+      el.list.querySelector(".wl-count").textContent = head;
+      rows.forEach((row, i) => {
+        if (rowKeys[i] === states[i].key) return;
+        row.className = states[i].cls;
+        row.lastElementChild.outerHTML = states[i].st;
+      });
+    }
+    rowKeys = states.map((r) => r.key);
     if (curChanged && !land) el.list.querySelector(".wl-row.cur")?.scrollIntoView({ block: "nearest" });
   }
 
