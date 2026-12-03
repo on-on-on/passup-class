@@ -4,10 +4,10 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261203b";
-import { icon } from "./icons.js?v=20261203b";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261203b";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261203b";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261203c";
+import { icon } from "./icons.js?v=20261203c";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261203c";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261203c";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -100,7 +100,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261203b");
+    const { renderAdmin } = await import("./admin.js?v=20261203c");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -452,6 +452,9 @@ async function renderWatch(id, startN) {
   // 가로 영상(16:9) 시청 화면 — 시안: 캔버스 LandWatchPortrait / LandWatchLandscape (2026-12-03 확인)
   // 폰 세로: 위 16:9 영상 + 조작판 + 장면 목차 / 폰 가로(또는 꽉 차게): 영상이 화면 가득, 조작 막대는 눌렀을 때만
   const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  // 아이폰 Safari: 웹페이지 전체화면 기능이 없음 → 가로일 때 '넓게 보기'로 홈 화면 추가 안내 (2026-12-03)
+  const standalone = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+  const canHome = !fsOK && !standalone && /iPhone|iPod/.test(navigator.userAgent);
   const marks = scenes.slice(1).map((sc) => `<span class="mark" style="left:${((sc.start / dur) * 100).toFixed(2)}%"></span>`).join("");
   const wm = (i) => `<div class="wm" data-wm="${i}" aria-hidden="true">${esc(user.loginId)}</div>`;
 
@@ -643,6 +646,23 @@ async function renderWatch(id, startN) {
     });
   }
 
+  // 아이폰 가로 '넓게 보기': 홈 화면에 추가해서 열면 주소창·탭 줄 없이 화면을 다 씀
+  function openHomeGuide() {
+    showUi(true);
+    const c = "#F3F2EF";
+    openSheet({
+      title: "넓게 보기", dark: true, host: el.watch,
+      body: `<div class="hg">
+        <p class="hg-lead">아이폰 Safari에서는 주소창을 숨길 수 없어요. <b>홈 화면에 추가</b>해서 열면 주소창 없이 화면을 다 써요.</p>
+        <ol class="hg-steps">
+          <li><span class="hg-n">1</span><div class="hg-t"><b>공유 버튼</b>을 눌러요<small>안 보이면 ⋯ 를 먼저 눌러요</small></div><span class="hg-ic">${icon("share", { size: 22, color: c })}</span></li>
+          <li><span class="hg-n">2</span><div class="hg-t"><b>홈 화면에 추가</b>를 눌러요</div><span class="hg-ic">${icon("squarePlus", { size: 22, color: c })}</span></li>
+          <li><span class="hg-n">3</span><div class="hg-t">홈 화면의 <b>강의실</b> 아이콘으로 열어요<small>처음 한 번은 다시 로그인해요</small></div><img class="hg-app" src="assets/icon-180.png" alt=""></li>
+        </ol>
+      </div>`,
+    });
+  }
+
   // 워터마크: 아이디를 흐리게, 자리는 고정 (움직이면 눈에 걸린다는 의견, 2026-12-03)
   let wmIdx = 0;
   const placeWm = () => {
@@ -680,9 +700,10 @@ async function renderWatch(id, startN) {
     }
     el.fill1.hidden = land;
     // 가로 화면 오른쪽 아래 버튼: 전체화면·돌림 보기면 '작게', 전체화면 기능이 있으면 '꽉 차게' (아이폰을 직접 돌린 경우엔 숨김)
-    el.fill2.hidden = !(land && (isFs() || rot || fsOK));
-    el.fill2.innerHTML = icon(isFs() || rot ? "minimize" : "maximize", { size: 18, color: "#F3F2EF" });
-    el.fill2.setAttribute("aria-label", isFs() || rot ? "작게 보기" : "꽉 차게 보기");
+    const small = isFs() || rot;
+    el.fill2.hidden = !(land && (small || fsOK || canHome));
+    el.fill2.innerHTML = icon(small ? "minimize" : "maximize", { size: 18, color: "#F3F2EF" });
+    el.fill2.setAttribute("aria-label", small ? "작게 보기" : fsOK ? "꽉 차게 보기" : "넓게 보기");
     if (land !== wasLand) { showUi(!playing); listKey = ""; ui(); } // 재생 중이면 3초 뒤 저절로 숨김
   }
   // 가로 화면 조작 막대: 누르면 나오고, 재생 중이면 3초 뒤 사라짐 (일시정지 중에는 계속 보임)
@@ -824,7 +845,7 @@ async function renderWatch(id, startN) {
   $("[data-list]").onclick = openList;
   $("[data-close]").onclick = () => go("#/");
   el.fill1.onclick = enterFill;
-  el.fill2.onclick = () => (isFs() || rot ? exitFill() : enterFill());
+  el.fill2.onclick = () => (isFs() || rot ? exitFill() : fsOK ? enterFill() : openHomeGuide());
   el.list.addEventListener("click", (e) => {
     const row = e.target.closest("[data-n]");
     if (!row) return;
