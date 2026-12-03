@@ -489,6 +489,15 @@ async function renderWatch(id, startN) {
 
   // 재생 상태
   let t = startAt, lastT = null, playing = false, cur = null, pending = [], dragging = null, saving = null;
+  // 이어보기 시작점: 재생 전에 보낸 이동 명령을 재생기가 무시할 수 있음(아이폰·DRM) → 실제로 그 자리에 갈 때까지 다시 보내고,
+  // 그 사이 재생기가 알려 주는 0초 근처 시간으로 이어보기 위치를 덮어쓰지 않는다.
+  let startPending = startAt > 0.5, startTries = 0, startSeekAt = 0;
+  function applyStart() {
+    if (!startPending || performance.now() - startSeekAt < 800) return;
+    if (++startTries > 6) { startPending = false; return; } // 끝내 안 되면 포기(재생기 시간을 따름)
+    startSeekAt = performance.now();
+    player.seek(startAt);
+  }
   let rate = store.get("passup-rate", 1);
   if (!RATES.includes(rate)) rate = 1;
   let player = null;
@@ -525,6 +534,11 @@ async function renderWatch(id, startN) {
 
   // 실제로 재생된 구간만 모은다. 앞으로 건너뛰면 본 곳 끝으로 되돌린다.
   function onTime(x) {
+    if (startPending) {
+      if (Math.abs(x - startAt) < 1.5) startPending = false;
+      else if (startTries <= 6) { if (playing) applyStart(); lastT = startAt; t = startAt; ui(); return; }
+      else startPending = false;
+    }
     const thr = Math.max(2, 1.6 * rate);
     const d = lastT === null ? null : x - lastT;
     if (playing && d !== null && d > 0 && d <= thr) {
@@ -567,6 +581,7 @@ async function renderWatch(id, startN) {
   }
 
   function seekTo(x) {
+    startPending = false; // 사용자가 직접 옮기면 그 자리를 따름
     x = Math.max(0, Math.min(x, limit()));
     if (cur && cur[1] - cur[0] > 0.2) pending.push(cur);
     cur = null;
@@ -645,12 +660,13 @@ async function renderWatch(id, startN) {
 
   player.on("ready", () => {
     player.setRate(rate);
-    if (startAt > 0.5) player.seek(startAt);
+    if (startPending) { startSeekAt = performance.now(); startTries = 1; player.seek(startAt); }
     lastT = startAt; t = startAt; ui();
   });
   player.on("time", onTime);
   player.on("play", () => {
     setPlaying(true);
+    if (startPending) { startSeekAt = 0; applyStart(); }
     el.veil.classList.remove("pass");
     $(".tap-hint")?.remove();
   });
