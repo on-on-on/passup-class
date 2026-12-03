@@ -6,7 +6,7 @@ window.PASSUP_CONFIG = {
 
   // Supabase > Project Settings > API (또는 Data API) 에서 복사
   SUPABASE_URL: "https://cloxdguwypxjyirpzubl.supabase.co",
-  SUPABASE_ANON_KEY: "PASTE_KEY_HERE",  // Supabase > Project Settings > API Keys 의 Publishable key (공개돼도 되는 키)
+  SUPABASE_ANON_KEY: "sb_publishable_tPmUiO0jvh5t4CO2w8QvRw_46HFY9y1",  // Supabase > Project Settings > API Keys 의 Publishable key (공개돼도 되는 키)
 
   // 아이디를 로그인용 이메일로 바꿀 때 붙이는 가짜 도메인 (메일은 보내지 않음)
   LOGIN_EMAIL_DOMAIN: "passup-class.local",
