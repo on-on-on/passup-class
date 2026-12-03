@@ -589,7 +589,7 @@ async function renderWatch(id, startN) {
     });
   }
 
-  // 워터마크: 아이디를 흐리게, 25초마다 자리를 옮긴다
+  // 워터마크: 아이디를 흐리게, 자리는 고정 (움직이면 눈에 걸린다는 의견, 2026-12-03)
   let wmIdx = 0;
   const placeWm = () => {
     WM_SPOTS[wmIdx % WM_SPOTS.length].forEach(([l, tp], i) => {
@@ -599,7 +599,6 @@ async function renderWatch(id, startN) {
     wmIdx++;
   };
   placeWm();
-  const wmTimer = setInterval(placeWm, 25000);
   const saveTimer = setInterval(flush, 10000);
   const onHide = () => { if (document.visibilityState === "hidden") flush(); };
   document.addEventListener("visibilitychange", onHide);
@@ -615,7 +614,7 @@ async function renderWatch(id, startN) {
 
   cleanup = async () => {
     disposed = true;
-    clearInterval(wmTimer); clearInterval(saveTimer);
+    clearInterval(saveTimer);
     document.removeEventListener("visibilitychange", onHide);
     window.removeEventListener("pagehide", flush);
     document.removeEventListener("fullscreenchange", onFs);
