@@ -1,0 +1,10 @@
+# 내부 작업 문서·원본 데이터는 공개 저장소에 올리지 않는다
+00_*.md
+01_*.md
+02_*.md
+data/
+.DS_Store
+Thumbs.db
+
+# Supabase SQL·함수는 Supabase 화면에 붙여 넣을 때만 쓰므로 공개 저장소에 올리지 않는다
+supabase/
