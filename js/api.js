@@ -6,6 +6,15 @@
 //   loadEpisode(id)   → { episode, scenes, state }
 //   saveProgress(id, 위치초, 새구간들) → state
 //   videoUrl(id)      → { url, expires } | null(연습 모드)
+//   ── 2단계: 문제 풀이 ──
+//   quizOverview()    → [{ episode, ready, total, answered, firstCorrect, wrongNow }] (열린 편만)
+//   quizGet(id)       → { ready, total, questions:[{ id, n, level, q, box, choices, sceneN, my }] }
+//   quizWrong()       → 틀린 문제들 (마지막 답이 틀린 것)
+//   quizAnswer(qid, 보기번호) → 문제 한 줄 (my 에 정답·해설)
+//   ── 2단계: 관리자 (role = admin) ──
+//   adminClasses() · adminSaveClass({ id, name, start, days, perDay }) · adminBoard(반)
+//   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
+//   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
 import { applyRanges } from "./progress.js";
 
@@ -25,6 +34,31 @@ const addDays = (date, n) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
+
+// 평일 계산 (서버 add_weekdays 와 같은 규칙: 토·일 건너뜀)
+const dow = (date) => new Date(date + "T00:00:00Z").getUTCDay();
+export const nextWeekday = (date) => (dow(date) === 6 ? addDays(date, 2) : dow(date) === 0 ? addDays(date, 1) : date);
+export function addWeekdays(date, n) {
+  let cur = nextWeekday(date);
+  for (let i = 0; i < n; i++) cur = nextWeekday(addDays(cur, 1));
+  return cur;
+}
+export function weekdaysBetween(from, to) { // from 이 0일차일 때 to 는 몇 번째 평일인지 (from > to 면 -1)
+  if (!from || !to || to < nextWeekday(from)) return -1;
+  let n = 0, cur = nextWeekday(from);
+  while (cur < to && n < 400) { cur = nextWeekday(addDays(cur, 1)); n++; }
+  return n;
+}
+export { addDays };
+
+// 비밀번호: 헷갈리는 글자(0·o·1·l·i) 빼고 4자-4자
+export function makePassword() {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  const r = new Uint32Array(8);
+  crypto.getRandomValues(r);
+  const s = Array.from(r, (x) => abc[x % abc.length]).join("");
+  return `${s.slice(0, 4)}-${s.slice(4)}`;
+}
 
 export async function createApi(cfg) {
   return cfg.PRACTICE ? practiceApi() : supabaseApi(cfg);
@@ -46,14 +80,15 @@ async function practiceApi() {
     async currentUser() { const db = load(); return db.user || null; },
     async signIn(loginId, password) {
       if (!loginId || !password) throw new Error("아이디와 비밀번호를 넣어 주세요.");
-      const db = load(); db.user = { loginId }; save(db);
+      const id = loginId.trim().toLowerCase();
+      const db = load(); db.user = { loginId: id, role: id.startsWith("admin") ? "admin" : "student" }; save(db);
       return db.user;
     },
     async signOut() { const db = load(); delete db.user; save(db); },
     async loadHome() {
       const db = load();
       return {
-        me: { loginId: db.user?.loginId, className: "연습 반", daysLeft: null },
+        me: { loginId: db.user?.loginId, className: "연습 반", daysLeft: null, startDate: today },
         episodes: episodes.map((e) => {
           const isOpen = !!e.opensOn && e.opensOn <= today;
           const scenes = isOpen ? PRACTICE_DATA.scenes[e.id] || [] : [];
@@ -81,6 +116,138 @@ async function practiceApi() {
       return next;
     },
     async videoUrl() { return null; },
+
+    // ── 문제 풀이 (연습: 정답이 이 파일에 있음 — 실제 모드에서는 서버만 앎) ──
+    async quizOverview() {
+      const db = load();
+      return episodes.filter((e) => e.opensOn && e.opensOn <= today).map((e) => {
+        const qs = PRACTICE_DATA.questions?.[e.id] || [];
+        const mine = qs.map((q) => db.quiz?.[q.id]).filter(Boolean);
+        return {
+          episode: e.id, ready: !!db.progress?.[e.id]?.completedAt, total: qs.length, answered: mine.length,
+          firstCorrect: mine.filter((m) => m.firstCorrect).length, wrongNow: mine.filter((m) => !m.lastCorrect).length,
+        };
+      });
+    },
+    async quizGet(id) {
+      const db = load();
+      const qs = PRACTICE_DATA.questions?.[id] || [];
+      const ready = !!db.progress?.[id]?.completedAt;
+      return { ready, total: qs.length, questions: ready ? qs.map((q) => practiceRow(q, db.quiz?.[q.id])) : [] };
+    },
+    async quizWrong() {
+      const db = load();
+      return Object.values(PRACTICE_DATA.questions || {}).flat()
+        .filter((q) => db.quiz?.[q.id] && !db.quiz[q.id].lastCorrect && db.progress?.[q.episode]?.completedAt)
+        .map((q) => practiceRow(q, db.quiz[q.id]));
+    },
+    async quizAnswer(qid, choice) {
+      const db = load();
+      const q = Object.values(PRACTICE_DATA.questions || {}).flat().find((x) => x.id === qid);
+      if (!q) throw new Error("없는 문제예요.");
+      const ok = choice === q.answer;
+      const prev = db.quiz?.[qid];
+      const next = prev
+        ? { ...prev, last: choice, lastCorrect: ok, tries: prev.tries + 1 }
+        : { first: choice, firstCorrect: ok, last: choice, lastCorrect: ok, tries: 1 };
+      (db.quiz ||= {})[qid] = next; save(db);
+      return practiceRow(q, next);
+    },
+
+    // ── 관리자 (연습: 가짜 반·수강생, 이 브라우저에만 저장) ──
+    ...practiceAdmin(load, save, episodes, today),
+  };
+}
+
+function practiceRow(q, m) {
+  return {
+    id: q.id, episode: q.episode, n: q.n, level: q.level, q: q.q, box: q.box || "", choices: q.choices, sceneN: q.scene,
+    my: m ? { last: m.last, lastCorrect: m.lastCorrect, firstCorrect: m.firstCorrect, tries: m.tries, answer: q.answer, explain: q.explain, tip: q.tip || "" } : null,
+  };
+}
+
+function practiceAdmin(load, save, episodes, today) {
+  const seed = (db) => {
+    if (db.admin) return db.admin;
+    const start = addWeekdays(today, 0);
+    const cls = { id: "2601", name: "컴활 필기 1월반", startDate: start, perDay: 2, studyDays: 20, endDate: addWeekdays(start, 19) };
+    const students = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i + 1}`, loginId: `2601-${String(i + 1).padStart(2, "0")}` }));
+    db.admin = { classes: [cls], students, overrides: {}, until: {}, made: 12 };
+    save(db);
+    return db.admin;
+  };
+  const sched = (cls) => episodes.map((e, i) => ({ ...e, opensOn: addWeekdays(cls.startDate, Math.floor(i / cls.perDay)) }));
+  const fake = (k) => { let x = 0; for (const ch of k) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return x % 100; };
+  return {
+    async adminClasses() {
+      const a = seed(load());
+      return a.classes.map((c) => ({ ...c, students: a.students.filter((s) => s.loginId.startsWith(c.id + "-")).length }));
+    },
+    async adminSaveClass({ id, name, start, days, perDay }) {
+      const db = load(); const a = seed(db);
+      const c = { id, name, startDate: nextWeekday(start), perDay: Number(perDay), studyDays: Number(days), endDate: addWeekdays(start, Number(days) - 1) };
+      a.classes = [c, ...a.classes.filter((x) => x.id !== id)];
+      save(db);
+      return this.adminClasses();
+    },
+    async adminBoard(classId) {
+      const a = seed(load());
+      const cls = a.classes.find((c) => c.id === classId) || a.classes[0];
+      const eps = sched(cls).map((e) => ({ id: e.id, unit: e.unit, part: e.part, title: e.title, opensOn: e.opensOn, scenes: 18, questions: 21 }));
+      const students = a.students.filter((s) => s.loginId.startsWith(cls.id + "-")).map((s) => ({
+        ...s, accessUntil: a.until[s.userId] || addDays(cls.endDate, 60), lastWatchedAt: null, overrides: a.overrides[s.userId] || {},
+      }));
+      const cells = [];
+      for (const s of students) for (const e of eps) {
+        if (!(e.opensOn <= today)) continue;
+        const r = fake(s.userId + e.id);
+        if (r < 15) continue;
+        const videoDone = r >= 35;
+        const answered = videoDone && r >= 50 ? 21 : 0;
+        cells.push({ userId: s.userId, episode: e.id, videoDone, maxReached: videoDone ? 511 : r * 4, scenesDone: videoDone ? 18 : Math.round(r / 6),
+          answered, firstCorrect: answered ? 14 + (r % 8) : 0, wrongNow: answered ? 7 - (r % 8) : 0 });
+      }
+      return { class: { ...cls, today }, episodes: eps, students, cells };
+    },
+    async adminShift(userId, mode) {
+      const db = load(); const a = seed(db);
+      const cls = a.classes[0];
+      const base = Object.fromEntries(sched(cls).map((e) => [e.id, e.opensOn]));
+      const cur = { ...base, ...(a.overrides[userId] || {}) };
+      if (mode === "clear") delete a.overrides[userId];
+      else if (mode === "delay") {
+        for (const [id, d] of Object.entries(cur)) if (d >= today) cur[id] = addWeekdays(d, 1);
+        a.overrides[userId] = Object.fromEntries(Object.entries(cur).filter(([id, d]) => d !== base[id]));
+      } else if (mode === "early") {
+        const nextd = Object.values(cur).filter((d) => d > today).sort()[0];
+        if (nextd) for (const [id, d] of Object.entries(cur)) if (d === nextd) cur[id] = today;
+        a.overrides[userId] = Object.fromEntries(Object.entries(cur).filter(([id, d]) => d !== base[id]));
+      }
+      save(db);
+    },
+    async adminExtend(userId) {
+      const db = load(); const a = seed(db);
+      const cls = a.classes[0];
+      const now = a.until[userId] || addDays(cls.endDate, 60);
+      a.until[userId] = addDays(now > today ? now : today, 30);
+      save(db);
+      return a.until[userId];
+    },
+    async adminCreateAccounts(classId, count) {
+      const db = load(); const a = seed(db);
+      const used = a.students.filter((s) => s.loginId.startsWith(classId + "-")).map((s) => Number(s.loginId.split("-")[1]) || 0);
+      let n = used.length ? Math.max(...used) : 0;
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        n++;
+        const loginId = `${classId}-${String(n).padStart(2, "0")}`;
+        a.students.push({ userId: `u${++a.made}`, loginId });
+        out.push({ loginId, password: makePassword() });
+      }
+      save(db);
+      return out;
+    },
+    async adminResetPassword() { return makePassword(); },
   };
 }
 
@@ -92,13 +259,24 @@ async function supabaseApi(cfg) {
   });
   const toEmail = (id) => `${id.trim().toLowerCase()}@${cfg.LOGIN_EMAIL_DOMAIN}`;
   const fail = (error, msg) => { if (error) { console.error(error); throw new Error(msg); } };
+  let roleCache = { id: null, role: "student" };
+  const rpc = async (fn, args, msg) => {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) { console.error(error); throw new Error(error.message && /[가-힣]/.test(error.message) ? error.message : msg); }
+    return data;
+  };
 
   return {
     practice: false,
     async currentUser() {
       const { data } = await sb.auth.getSession();
-      const email = data.session?.user?.email;
-      return email ? { loginId: email.split("@")[0] } : null;
+      const u = data.session?.user;
+      if (!u?.email) return null;
+      if (roleCache.id !== u.id) {
+        const { data: p } = await sb.from("profiles").select("role").eq("user_id", u.id).maybeSingle();
+        roleCache = { id: u.id, role: p?.role || "student" };
+      }
+      return { loginId: u.email.split("@")[0], role: roleCache.role };
     },
     async signIn(loginId, password) {
       if (!loginId || !password) throw new Error("아이디와 비밀번호를 넣어 주세요.");
@@ -106,17 +284,21 @@ async function supabaseApi(cfg) {
       if (error) throw new Error("아이디 또는 비밀번호가 맞지 않아요.");
       return { loginId: loginId.trim().toLowerCase() };
     },
-    async signOut() { await sb.auth.signOut(); },
+    async signOut() { roleCache = { id: null, role: "student" }; await sb.auth.signOut(); },
 
     async loadHome() {
-      const [prof, sched, prog, scs, dones] = await Promise.all([
-        sb.from("profiles").select("login_id, access_until, classes(name, end_date)").maybeSingle(),
+      const { data: sess } = await sb.auth.getSession();
+      const uid = sess.session?.user?.id;
+      const [prof, sched, prog, scs, dones, mine] = await Promise.all([
+        sb.from("profiles").select("login_id, access_until, classes(name, start_date, end_date)").eq("user_id", uid).maybeSingle(),
         sb.from("class_episodes").select("opens_on, episodes(id, unit, part, title, duration, sort, cbt_url)"),
         sb.from("episode_progress").select("episode_id, resume_at, max_reached, completed_at, last_watched_at"),
         sb.from("scenes").select("episode_id").limit(5000),
         sb.from("scene_progress").select("episode_id").eq("done", true).limit(5000),
+        sb.from("student_episodes").select("episode_id, opens_on"),
       ]);
       fail(prof.error || sched.error || prog.error || scs.error || dones.error, "정보를 불러오지 못했어요.");
+      const myDate = Object.fromEntries((mine.data || []).map((r) => [r.episode_id, r.opens_on]));
       const countBy = (rows) => (rows || []).reduce((m, r) => ((m[r.episode_id] = (m[r.episode_id] || 0) + 1), m), {});
       const sceneCount = countBy(scs.data);
       const doneCount = countBy(dones.data);
@@ -131,11 +313,12 @@ async function supabaseApi(cfg) {
         .map((r) => ({
           id: r.episodes.id, unit: r.episodes.unit, part: r.episodes.part, title: r.episodes.title,
           duration: Number(r.episodes.duration), sort: r.episodes.sort, cbtUrl: r.episodes.cbt_url,
-          opensOn: r.opens_on, isOpen: !!r.opens_on && r.opens_on <= today, state: progBy[r.episodes.id] || null,
+          opensOn: myDate[r.episodes.id] || r.opens_on, state: progBy[r.episodes.id] || null,
           sceneCount: sceneCount[r.episodes.id] || 0, doneCount: doneCount[r.episodes.id] || 0,
         }))
+        .map((e) => ({ ...e, isOpen: !!e.opensOn && e.opensOn <= today }))
         .sort((a, b) => a.sort - b.sort);
-      return { me: { loginId: p.login_id, className: p.classes?.name || "", daysLeft: daysLeft(until) }, episodes };
+      return { me: { loginId: p.login_id, className: p.classes?.name || "", daysLeft: daysLeft(until), startDate: p.classes?.start_date || null }, episodes };
     },
 
     async loadEpisode(id) {
@@ -176,6 +359,30 @@ async function supabaseApi(cfg) {
         throw new Error("영상을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       }
       return data;
+    },
+
+    // ── 문제 풀이 ──
+    quizOverview: () => rpc("quiz_overview", {}, "문제 정보를 불러오지 못했어요."),
+    quizGet: (id) => rpc("quiz_get", { ep: id }, "문제를 불러오지 못했어요."),
+    quizWrong: () => rpc("quiz_wrong", {}, "틀린 문제를 불러오지 못했어요."),
+    quizAnswer: (qid, choice) => rpc("quiz_answer", { qid, choice }, "답을 저장하지 못했어요. 다시 눌러 주세요."),
+
+    // ── 관리자 ──
+    adminClasses: () => rpc("admin_classes", {}, "반 목록을 불러오지 못했어요."),
+    adminSaveClass: ({ id, name, start, days, perDay }) =>
+      rpc("admin_save_class", { p_id: id, p_name: name, p_start: start, p_days: Number(days), p_per_day: Number(perDay) }, "반을 저장하지 못했어요."),
+    adminBoard: (cls) => rpc("admin_board", { p_class: cls }, "현황을 불러오지 못했어요."),
+    adminShift: (userId, mode) => rpc("admin_shift", { p_user: userId, p_mode: mode }, "바꾸지 못했어요."),
+    adminExtend: (userId) => rpc("admin_extend", { p_user: userId, p_days: 30 }, "기간을 늘리지 못했어요."),
+    async adminCreateAccounts(classId, count) {
+      const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "create", classId, count } });
+      if (error || !Array.isArray(data?.accounts)) { console.error(error, data); throw new Error(data?.error || "계정을 만들지 못했어요."); }
+      return data.accounts;
+    },
+    async adminResetPassword(userId) {
+      const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "reset", userId } });
+      if (error || !data?.password) { console.error(error, data); throw new Error(data?.error || "비밀번호를 바꾸지 못했어요."); }
+      return data.password;
     },
   };
 }
