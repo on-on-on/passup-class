@@ -2,11 +2,11 @@
 // 비밀 키(service_role, Bunny 토큰 키)는 절대 여기에 넣지 않는다 → Supabase 비밀 저장소(Secrets)에.
 window.PASSUP_CONFIG = {
   // true = 연습 모드 (서버·영상 없이 화면 흐름만 확인). 키를 넣은 뒤 false 로 바꾼다.
-  PRACTICE: true,
+  PRACTICE: false,
 
   // Supabase > Project Settings > API (또는 Data API) 에서 복사
-  SUPABASE_URL: "",       // 예: https://abcdefgh.supabase.co
-  SUPABASE_ANON_KEY: "",  // anon public 키 (또는 publishable 키)
+  SUPABASE_URL: "https://cloxdguwypxjyirpzubl.supabase.co",
+  SUPABASE_ANON_KEY: "PASTE_KEY_HERE",  // Supabase > Project Settings > API Keys 의 Publishable key (공개돼도 되는 키)
 
   // 아이디를 로그인용 이메일로 바꿀 때 붙이는 가짜 도메인 (메일은 보내지 않음)
   LOGIN_EMAIL_DOMAIN: "passup-class.local",
