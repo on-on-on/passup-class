@@ -1,12 +1,13 @@
 // PASS UP 강의실 — 화면 흐름: 로그인 → 내 강의실 → 시청 → 편 완료 → 문제 풀이
+// 배포할 때마다 index.html·app.js·admin.js·api.js 의 ?v= 값을 같이 올린다 (브라우저가 옛 파일과 새 파일을 섞어 쓰지 않게)
 // 주소: #/ (내 강의실) · #/ep/<편> · #/watch/<편>[/<장면>] · #/done/<편>
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js";
-import { icon } from "./icons.js";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261203b";
+import { icon } from "./icons.js?v=20261203b";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261203b";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261203b";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -99,7 +100,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js");
+    const { renderAdmin } = await import("./admin.js?v=20261203b");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
