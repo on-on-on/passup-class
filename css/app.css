@@ -230,6 +230,10 @@ body.watch-land #app { max-width: none; }
 .watch.land .w-side2 [data-list], .watch.land .w-side2 [data-fill2] { display: flex; }
 .watch.land .w-note, .watch.land .w-list { display: none; }
 .watch.land.ui-off .w-head, .watch.land.ui-off .w-panel { opacity: 0; pointer-events: none; }
+/* 노치·다이내믹 아일랜드 쪽 여백 (가로) */
+.watch.land:not(.rot) .w-head { padding-left: calc(14px + env(safe-area-inset-left, 0px)); padding-right: calc(24px + env(safe-area-inset-right, 0px)); }
+.watch.land:not(.rot) .w-panel { padding-left: calc(24px + env(safe-area-inset-left, 0px)); padding-right: calc(24px + env(safe-area-inset-right, 0px)); }
+.watch.land:not(.rot) .sheet { padding-right: env(safe-area-inset-right, 0px); }
 /* 아이폰 '꽉 차게': 전체화면 기능이 없어서 화면을 90도 돌려 가로로 보여 줌 */
 .watch.land.rot { inset: auto; top: 0; left: 100vw; left: 100dvw; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 /* 가로 화면의 장면 목차: 오른쪽에서 나오는 판 */
@@ -611,3 +615,16 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
   .slip .v.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
   .slip .foot { margin-top: 3mm; font-size: 8.5pt; line-height: 1.45; color: #333; }
 }
+
+/* 아이폰 가로 '넓게 보기' 안내 (홈 화면에 추가) */
+.hg { overflow-y: auto; padding: 4px 20px 20px; }
+.hg-lead { margin: 0 0 14px; font-size: 14px; line-height: 1.55; color: rgba(243,242,239,.78); }
+.hg-lead b { color: var(--dark-ink); font-weight: 750; }
+.hg-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hg-steps li { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: rgba(243,242,239,.06); }
+.hg-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--dark-ink); color: #161818; font-size: 13px; font-weight: 800; display: grid; place-items: center; }
+.hg-t { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; }
+.hg-t b { font-weight: 800; }
+.hg-t small { display: block; margin-top: 2px; font-size: 12px; color: rgba(243,242,239,.55); }
+.hg-ic { flex: none; width: 40px; height: 40px; border-radius: 10px; background: rgba(243,242,239,.1); display: grid; place-items: center; }
+.hg-app { flex: none; width: 40px; height: 40px; border-radius: 10px; }
