@@ -4,10 +4,10 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261203c";
-import { icon } from "./icons.js?v=20261203c";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261203c";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261203c";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261204a";
+import { icon } from "./icons.js?v=20261204a";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261204a";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261204a";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -100,7 +100,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261203c");
+    const { renderAdmin } = await import("./admin.js?v=20261204a");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -125,9 +125,13 @@ function renderError(msg) {
 // ───────────── 로그인 (확정: FinalLogin) ─────────────
 function renderLogin() {
   app.innerHTML = `<div class="screen login">
+    <div class="login-intro">
     <header>${logo()}</header>
     <div class="eyebrow">컴활 필기 강의실</div>
     <h1>학원에서 받은 아이디로<br>들어와 주세요</h1>
+    <p class="login-sub">폰·태블릿·컴퓨터 어디서 들어와도<br>보던 곳부터 이어서 볼 수 있어요.</p>
+    </div>
+    <div class="login-panel">
     <form id="loginForm" class="card" novalidate>
       <div class="field"><label for="uid">아이디</label>
         <input id="uid" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="예: 2601-07"></div>
@@ -141,6 +145,7 @@ function renderLogin() {
     <section class="notice">${icon("shieldCheck", { color: "#0F766E" })}
       <div>영상에는 <b>내 아이디가 함께 표시</b>돼요. 한 계정은 한 기기에서만 볼 수 있고, 녹화·공유는 금지예요.</div></section>
     <button class="btn-dark" type="submit" form="loginForm">들어가기</button>
+    </div>
   </div>`;
 
   const pw = $("#upw");
@@ -182,8 +187,12 @@ async function renderHome(selId) {
   const open = expired ? [] : episodes.filter((e) => e.isOpen);
   const sel = open.find((e) => e.id === selId) || pickEpisode(open);
 
-  let detail = null;
-  if (sel) { try { detail = await api.loadEpisode(sel.id); } catch (e) { toast(e.message); } }
+  let detail = null, ov = null;
+  const wide = window.matchMedia("(min-width: 700px)").matches; // 태블릿·PC: '오늘 할 일' 칸을 보여 줌
+  await Promise.all([
+    sel ? api.loadEpisode(sel.id).then((d) => { detail = d; }, (e) => toast(e.message)) : null,
+    wide && !expired ? api.quizOverview().then((o) => { ov = o; }, () => {}) : null,
+  ]);
 
   const today = kstToday();
   const newToday = episodes.filter((e) => e.opensOn === today).length;
@@ -223,6 +232,8 @@ async function renderHome(selId) {
         <div class="title">${esc(episode.title)}</div>
         <div class="now">${completed ? "다 봤어요" : st.resumeAt ? "지금" : "처음"} · ${esc(cur.title)}</div>
         <div class="bar">${segs(scenes, st, completed ? 0 : cur.n)}<span class="count">${doneCount(scenes, st)}<span> / ${scenes.length}</span></span></div>
+        <div class="resume-go"><span class="resume-cta">${icon("play", { size: 18, color: "#FFFFFF" })}${completed ? "다시 보기" : st.resumeAt ? "이어 보기" : "보기 시작"}</span>
+          ${!completed && st.resumeAt ? `<span class="resume-left">남은 영상 약 ${Math.max(1, Math.ceil((episode.duration - st.resumeAt) / 60))}분</span>` : ""}</div>
       </div>
     </a>
     <section class="scenes-sec">
@@ -241,26 +252,35 @@ async function renderHome(selId) {
     main = `<div class="card empty-card">${expired ? "수강 기간이 지나 영상을 볼 수 없어요." : "아직 열린 영상이 없어요. 수업 진도에 맞춰 하나씩 열려요."}</div>`;
   }
 
-  app.innerHTML = `<div class="screen">
+  const side = epListParts(home, sel?.id, expired);
+  app.innerHTML = `<div class="screen home-screen">
+    ${topnav("home", me)}
     <header class="home-head">${logo()}
       <div class="head-right">
         <button class="list-btn" data-list aria-label="전체 편 목록" aria-haspopup="dialog"><span>${icon("list", { size: 17, color: "#121212" })}</span></button>
         <button class="id-pill" data-me>${icon("user", { size: 16, color: "#6B6B67" })}${esc(me.loginId || user.loginId)}</button>
       </div></header>
     <div class="home-body">
-      <section class="home-title"><h1>${h1}</h1><div class="sub">${sub}</div></section>
-      <nav class="chips" aria-label="편 고르기">${chips}</nav>
-      ${main}
+      <div class="home-grid">
+        <aside class="ep-side" aria-label="전체 편">
+          <div class="side-head"><h2>전체 편</h2><span>${side.summary}</span></div>
+          <div class="side-list">${side.list(true)}</div>
+        </aside>
+        <section class="home-title"><h1>${h1}</h1><div class="sub">${sub}</div></section>
+        <nav class="chips" aria-label="편 고르기">${chips}</nav>
+        ${main}
+        ${wide && !expired ? todaySide(home, ov) : ""}
+      </div>
     </div>
     ${tabbar("home")}
   </div>`;
+  app.querySelector(".ep-side")?.addEventListener("click", (ev) => side.onClick(ev));
 
-  app.querySelectorAll("[data-ep]").forEach((b) => (b.onclick = () => {
+  app.querySelectorAll(".chips [data-ep]").forEach((b) => (b.onclick = () => {
     const e = episodes.find((x) => x.id === b.dataset.ep);
     if (b.dataset.locked) return toast(expired ? "수강 기간이 끝났어요." : e.opensOn ? `${monthDay(e.opensOn)}에 열려요.` : "준비 중인 영상이에요.");
     go(`#/ep/${e.id}`);
   }));
-  app.querySelectorAll("[data-me]").forEach((b) => (b.onclick = () => openInfo(me)));
   $("[data-list]").onclick = () => openEpisodeList(home, sel?.id, expired);
   bindTabbar(me);
 
@@ -279,6 +299,64 @@ async function renderHome(selId) {
       onPick: (n, close) => { close(); goScene(n); },
     });
   }
+}
+
+// ───────────── 오늘 할 일 칸 (태블릿·PC, 시안 RespHomePC) ─────────────
+// 오늘 열린 세트(없으면 최근 2세트)의 영상·문제를 한 줄씩 체크. 문제 현황은 quizOverview
+function todaySide(home, ov) {
+  const { me, episodes } = home;
+  const today = kstToday();
+  const open = episodes.filter((e) => e.isOpen);
+  if (!open.length) return "";
+  let todays = open.filter((e) => e.opensOn === today);
+  if (!todays.length) todays = open.slice(-2);
+  const ovBy = Object.fromEntries((ov || []).map((o) => [o.episode, o]));
+  const day = me.startDate ? weekdaysBetween(me.startDate, today) + 1 : 0;
+  const items = [];
+  let score = 0;
+  for (const e of todays) {
+    const no = setNo(episodes, e.id);
+    const o = ovBy[e.id] || { ready: false, total: 0, answered: 0 };
+    const vDone = !!e.state?.completedAt;
+    const vFrac = vDone ? 1 : e.sceneCount ? Math.min(1, e.doneCount / e.sceneCount) : 0;
+    score += vFrac;
+    items.push({ done: vDone, now: !vDone, href: `#/watch/${e.id}`, label: `세트 ${no} · ${e.title} 영상`,
+      right: vDone ? "" : `${e.doneCount} / ${e.sceneCount || "-"}` });
+    if (o.total) {
+      const qDone = o.answered >= o.total;
+      score += qDone ? 1 : o.ready ? o.answered / o.total : 0;
+      items.push({ done: qDone, lock: !o.ready, href: o.ready ? (qDone ? `#/quiz/${e.id}/result` : `#/quiz/${e.id}`) : null,
+        label: `세트 ${no} · ${e.title} 문제 ${o.total}개`, right: qDone ? "" : o.ready ? `${o.answered} / ${o.total}` : "영상 다 보면" });
+    }
+  }
+  const total = items.length;
+  const doneN = items.filter((x) => x.done).length;
+  const firstTodo = items.find((x) => !x.done && !x.lock);
+  const row = (x) => {
+    const ic = x.done ? `<span class="td-ic done">${icon("check", { size: 12, width: 3, color: "#FFFFFF" })}</span>`
+      : x.lock ? `<span class="td-ic lock">${icon("lock", { size: 11, width: 2.4, color: "#8A8A86" })}</span>`
+      : `<span class="td-ic ${x === firstTodo ? "now" : ""}"></span>`;
+    const inner = `${ic}<span class="td-t">${esc(x.label)}</span>${x.right ? `<span class="td-r">${esc(x.right)}</span>` : ""}`;
+    const cls = `td-row ${x.done ? "done" : ""} ${x.lock ? "lock" : ""} ${x === firstTodo ? "now" : ""}`;
+    return x.href && !x.done ? `<a class="${cls}" href="${esc(x.href)}">${inner}</a>` : `<div class="${cls}">${inner}</div>`;
+  };
+  const wrongN = (ov || []).filter((o) => o.ready).reduce((n, o) => n + (o.wrongNow || 0), 0);
+  const pct = total ? Math.round((score / total) * 100) : 0;
+  return `<aside class="today-side" aria-label="오늘 할 일">
+    <section class="card td-card">
+      <div class="td-head"><h2>오늘 할 일</h2><span>${day > 0 ? `${day}일차` : ""}</span></div>
+      <div class="td-bar"><div class="td-track"><span style="width:${pct}%"></span></div><span class="num"><b>${doneN}</b> / ${total}</span></div>
+      <div class="td-list">${items.map(row).join("")}</div>
+    </section>
+    <div class="td-stack">
+      <section class="card td-review">${wrongN
+        ? `<a class="row-link big" href="#/wrong"><span class="ico warm">${icon("back10", { size: 18, color: "#C2410C" })}</span>
+            <span class="nm"><b>틀린 문제 다시 풀기</b><span class="s">지금까지 틀린 문제 ${wrongN}개</span></span>${icon("chevronRight", { size: 16, color: "#8A8A86" })}</a>`
+        : `<div class="row-link big off"><span class="ico">${icon("back10", { size: 18, color: "#8A8A86" })}</span>
+            <span class="nm"><b>틀린 문제 다시 풀기</b><span class="s">아직 틀린 문제가 없어요</span></span></div>`}</section>
+      <section class="notice">${icon("shieldCheck", { color: "#0F766E" })}<div>영상에는 <b>내 아이디가 함께 표시</b>돼요. 녹화·공유는 금지예요.</div></section>
+    </div>
+  </aside>`;
 }
 
 // ───────────── 전체 편 목록 (확정: ListOpen) ─────────────
@@ -303,8 +381,8 @@ function epSub(e, locked, today) {
   return `${e.opensOn === today ? "새로 열림" : "열림"} · ${count}`;
 }
 
-function openEpisodeList(home, selId, expired) {
-  const { me, episodes } = home;
+function epListParts(home, selId, expired) {
+  const { episodes } = home;
   const today = kstToday();
   const isLocked = (e) => expired || !e.isOpen;
   const open = episodes.filter((e) => !isLocked(e));
@@ -329,17 +407,11 @@ function openEpisodeList(home, selId, expired) {
     if (u.eps.every((e) => e.state?.completedAt)) return "다 봤어요";
     return `${u.eps.length}편`;
   };
-
-  const back = document.createElement("div");
-  back.className = "drawer-back";
-  back.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="전체 편">
-    <div class="drawer-head"><h2>전체 편</h2>
-      <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button></div>
-    <div class="drawer-sum">${esc(me.className || "컴활 필기")} · ${summary}</div>
-    <div class="drawer-list">${units.map((u, i) => {
-      const allLocked = u.eps.every(isLocked);
-      const expanded = u.code === selUnit || (!selUnit && i === 0);
-      return `${i ? '<div class="unit-line"></div>' : ""}
+  // side = 넓은 화면 왼쪽 칸: 편마다 장면 진도 막대를 함께 보여 줌
+  const list = (side) => units.map((u, i) => {
+    const allLocked = u.eps.every(isLocked);
+    const expanded = u.code === selUnit || (!selUnit && i === 0);
+    return `${i ? '<div class="unit-line"></div>' : ""}
       <section class="unit">
         <button class="unit-head ${allLocked ? "muted" : ""}" data-unit aria-expanded="${expanded}">
           <span class="code">${esc(u.code)}</span><span class="meta">${unitMeta(u)}</span>
@@ -348,13 +420,48 @@ function openEpisodeList(home, selId, expired) {
         <div class="unit-eps" ${expanded ? "" : "hidden"}>${u.eps.map((e) => {
           const locked = isLocked(e);
           const cur = e.id === selId;
+          const bar = side && !locked && e.sceneCount ? miniSegs(e.doneCount, e.sceneCount) : "";
           return `<button class="ep-row ${cur ? "cur" : ""} ${locked ? "locked" : ""}" data-ep="${esc(e.id)}" ${cur ? 'aria-current="true"' : ""}>
             ${epDot(e, locked)}
-            <span class="ep-txt"><span class="t">${e.part}편 ${esc(e.title)}</span><span class="s">${epSub(e, locked, today)}</span></span>
+            <span class="ep-txt"><span class="t">${e.part}편 ${esc(e.title)}</span><span class="s">${epSub(e, locked, today)}</span>${bar}</span>
           </button>`;
         }).join("")}</div>
       </section>`;
-    }).join("")}</div>
+  }).join("");
+  // 목록 안 누르기: 단원 펼치기/접기, 편 고르기 (onPicked: 고른 뒤 할 일)
+  const onClick = (ev, onPicked) => {
+    const uh = ev.target.closest("[data-unit]");
+    if (uh) {
+      const openNow = uh.getAttribute("aria-expanded") !== "true";
+      uh.setAttribute("aria-expanded", String(openNow));
+      uh.nextElementSibling.hidden = !openNow;
+      uh.querySelector(".chev").setAttribute("stroke", openNow ? "#6B6B67" : "#B5B5B0");
+      return true;
+    }
+    const row = ev.target.closest("[data-ep]");
+    if (row) {
+      const e = episodes.find((x) => x.id === row.dataset.ep);
+      if (isLocked(e)) { toast(expired ? "수강 기간이 끝났어요." : e.opensOn ? `${monthDay(e.opensOn)}에 열려요.` : "준비 중인 영상이에요."); return true; }
+      onPicked?.();
+      if (e.id !== selId) go(`#/ep/${e.id}`);
+      return true;
+    }
+    return false;
+  };
+  return { summary, list, onClick };
+}
+
+function openEpisodeList(home, selId, expired) {
+  const { me } = home;
+  const { summary, list, onClick } = epListParts(home, selId, expired);
+
+  const back = document.createElement("div");
+  back.className = "drawer-back";
+  back.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="전체 편">
+    <div class="drawer-head"><h2>전체 편</h2>
+      <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button></div>
+    <div class="drawer-sum">${esc(me.className || "컴활 필기")} · ${summary}</div>
+    <div class="drawer-list">${list(false)}</div>
   </aside>`;
 
   const opener = document.activeElement;
@@ -374,21 +481,7 @@ function openEpisodeList(home, selId, expired) {
 
   back.addEventListener("click", (ev) => {
     if (ev.target === back || ev.target.closest("[data-close]")) return close();
-    const uh = ev.target.closest("[data-unit]");
-    if (uh) {
-      const open = uh.getAttribute("aria-expanded") !== "true";
-      uh.setAttribute("aria-expanded", String(open));
-      uh.nextElementSibling.hidden = !open;
-      uh.querySelector(".chev").setAttribute("stroke", open ? "#6B6B67" : "#B5B5B0");
-      return;
-    }
-    const row = ev.target.closest("[data-ep]");
-    if (row) {
-      const e = episodes.find((x) => x.id === row.dataset.ep);
-      if (isLocked(e)) return toast(expired ? "수강 기간이 끝났어요." : e.opensOn ? `${monthDay(e.opensOn)}에 열려요.` : "준비 중인 영상이에요.");
-      close();
-      if (e.id !== selId) go(`#/ep/${e.id}`);
-    }
+    onClick(ev, close);
   });
 
   // 오른쪽으로 밀어서 닫기
@@ -490,9 +583,10 @@ async function renderWatch(id, startN) {
         <button class="bigplay" data-play aria-label="재생">${icon("play", { size: 22, color: "#0B0C0C" })}</button>
         <button class="skip" data-fwd aria-label="10초 앞으로">${icon("fwd10", { size: 28, width: 1.7 })}<span>10</span></button>
       </div>
-      <div class="w-note" id="note"></div>
+      <div class="w-note"><span id="note"></span><span class="kb-hint dark"><kbd>Space</kbd> 재생 <kbd>←</kbd><kbd>→</kbd> 10초</span></div>
     </section>
     <section class="w-list" id="wlist" aria-label="장면 목차"></section>
+    <a class="w-quiz" id="wquiz" hidden></a>
   </div>`;
 
   const el = {
@@ -500,7 +594,7 @@ async function renderWatch(id, startN) {
     veil: $("#veil"), t2: $("#t2"), top: $("#topsegs"), no: $("#scno"), tt: $("#sctt"), cur: $("#tcur"), note: $("#note"),
     scrub: $("#scrub"), fill: $("#scrub .fill"), reach: $("#scrub .reach"), knob: $("#scrub .knob"),
     play: $("[data-play]"), back: $("[data-back]"), fwd: $("[data-fwd]"), rate: $("[data-rate]"),
-    fill1: $("[data-fill]"), fill2: $("[data-fill2]"),
+    fill1: $("[data-fill]"), fill2: $("[data-fill2]"), panel: $(".w-panel"), quiz: $("#wquiz"), head: $(".w-head"),
   };
 
   // 재생 상태
@@ -518,7 +612,7 @@ async function renderWatch(id, startN) {
   if (!RATES.includes(rate)) rate = 1;
   let player = null;
   let disposed = false;
-  let land = false, rot = false;
+  let land = false, rot = false, desk = false;
 
   const limit = () => (completed ? dur : maxReached);
   const localState = () => applyRanges(scenes, dur, server, [...pending, ...(cur ? [cur] : [])], t);
@@ -696,14 +790,29 @@ async function renderWatch(id, startN) {
   // 가로 = 폰을 가로로 돌렸을 때(또는 PC) · 진짜 전체화면 · 아이폰의 '꽉 차게'(화면을 90도 돌려 보여 줌)
   const mqLand = window.matchMedia("(orientation: landscape)");
   const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // PC·태블릿 가로(폭 1024 이상, 높이 560 이상): 영상 + 오른쪽 장면 목차 — 시안 RespWatchPC (2026-12-04)
+  const deskFits = () => window.innerWidth >= 1024 && window.innerHeight >= 560;
+  let quizAsked = false;
   function layout() {
     const wasLand = land;
-    land = mqLand.matches || rot || isFs();
+    desk = !rot && !isFs() && deskFits();
+    land = !desk && (mqLand.matches || rot || isFs());
     if (rot && mqLand.matches) rot = false; // 폰을 실제로 돌리면 돌림 보기는 필요 없음
     el.watch.classList.toggle("land", land);
+    el.watch.classList.toggle("desk", desk);
     el.watch.classList.toggle("rot", rot);
     document.body.classList.toggle("watch-land", land);
-    if (land) {
+    if (desk) {
+      // 왼쪽 칸 폭과 남은 높이에 맞춰 16:9 상자 크기를 정함 (조작판은 영상 폭에 맞춤)
+      el.vbox.style.width = el.vbox.style.height = "";
+      const colW = el.watch.clientWidth - el.list.offsetWidth - 56;
+      const availH = el.watch.clientHeight - el.head.offsetHeight - el.panel.offsetHeight - 40;
+      const w = Math.max(320, Math.min(colW, (availH * 16) / 9));
+      el.vbox.style.width = `${Math.round(w)}px`;
+      el.vbox.style.height = `${Math.round((w * 9) / 16)}px`;
+      el.panel.style.width = `${Math.round(w)}px`;
+      if (!quizAsked) { quizAsked = true; fillQuizBox(); }
+    } else if (land) {
       // 회전 전 기준 크기로 16:9 상자를 화면 높이(또는 폭)에 맞춤
       const W = el.watch.clientWidth, H = el.watch.clientHeight;
       const w = Math.min(W, (H * 16) / 9);
@@ -712,10 +821,11 @@ async function renderWatch(id, startN) {
     } else {
       el.vbox.style.width = el.vbox.style.height = "";
     }
-    el.fill1.hidden = land;
+    if (!desk) el.panel.style.width = "";
+    el.fill1.hidden = land || desk;
     // 가로 화면 오른쪽 아래 버튼: 전체화면·돌림 보기면 '작게', 전체화면 기능이 있으면 '꽉 차게' (아이폰을 직접 돌린 경우엔 숨김)
     const small = isFs() || rot;
-    el.fill2.hidden = !(land && (small || fsOK || canHome));
+    el.fill2.hidden = !((land && (small || fsOK || canHome)) || (desk && fsOK));
     el.fill2.innerHTML = icon(small ? "minimize" : "maximize", { size: 18, color: "#F3F2EF" });
     el.fill2.setAttribute("aria-label", small ? "작게 보기" : fsOK ? "꽉 차게 보기" : "넓게 보기");
     if (land !== wasLand) { showUi(!playing); listKey = ""; ui(); } // 재생 중이면 3초 뒤 저절로 숨김
@@ -751,6 +861,28 @@ async function renderWatch(id, startN) {
     rot = false;
     layout();
   }
+  // 넓은 화면 장면 목차 아래: 이 편 문제 안내 (영상을 다 보면 열림)
+  async function fillQuizBox() {
+    try {
+      const o = ((await api.quizOverview()) || []).find((x) => x.episode === episode.id);
+      if (!o?.total || disposed) return;
+      const done = o.answered >= o.total;
+      el.quiz.innerHTML = `<span class="wq-ic">${icon(o.ready ? "clipboardCheck" : "lock", { size: 16, color: "#C9C8C4" })}</span>
+        <span class="wq-t"><b>이 편 문제 ${o.total}개</b><span>${done ? `다 풀었어요 · ${o.firstCorrect} / ${o.total} 맞힘` : o.ready ? (o.answered ? `${o.answered} / ${o.total} 풀었어요` : "지금 풀 수 있어요") : "영상을 다 보면 바로 열려요"}</span></span>
+        ${o.ready ? icon("chevronRight", { size: 16, color: "#9C9B97" }) : ""}`;
+      if (o.ready) el.quiz.href = done ? `#/quiz/${episode.id}/result` : `#/quiz/${episode.id}`;
+      else el.quiz.removeAttribute("href");
+      el.quiz.hidden = false;
+    } catch { /* 안내 없이 */ }
+  }
+  // 키보드 (PC): Space 재생·멈춤, ← → 10초
+  const onKey = (ev) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.closest?.("input, textarea, #scrub") || $(".sheet-back", el.watch)) return;
+    if (ev.key === " " || ev.code === "Space") { if (ev.target.closest?.("button, a")) return; ev.preventDefault(); el.play.click(); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); el.back.click(); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); if (!el.fwd.disabled) el.fwd.click(); }
+  };
+  document.addEventListener("keydown", onKey);
   const onLayout = () => layout();
   mqLand.addEventListener?.("change", onLayout);
   window.addEventListener("resize", onLayout);
@@ -777,6 +909,7 @@ async function renderWatch(id, startN) {
     document.removeEventListener("fullscreenchange", onLayout);
     document.removeEventListener("webkitfullscreenchange", onLayout);
     document.body.classList.remove("watch-land");
+    document.removeEventListener("keydown", onKey);
     try { player?.pause(); } catch { /* 닫힘 */ }
     await Promise.race([flush(), sleep(1500)]);
     player?.destroy();
@@ -970,9 +1103,19 @@ function tabbar(on) {
     ${t("me", "user", "내 정보", "data-me")}
   </nav>`;
 }
+// 넓은 화면(1024px~)의 위 메뉴 — 시안 RespHomePC (2026-12-04). 좁은 화면에서는 CSS로 숨김
+function topnav(on, me) {
+  const t = (key, label, attr) =>
+    `<button class="tn-tab ${on === key ? "on" : ""}" ${on === key ? 'aria-current="page"' : ""} ${attr}>${label}</button>`;
+  return `<header class="topnav">${logo()}
+    <nav aria-label="메뉴">${t("home", "강의실", 'data-tab="#/"')}${t("quiz", "문제 풀이", 'data-tab="#/quiz"')}${t("me", "내 정보", "data-me")}</nav>
+    <span class="sp"></span>
+    <button class="id-pill" data-me>${icon("user", { size: 16, color: "#6B6B67" })}${esc(me.loginId || user.loginId)}${me.className ? ` · ${esc(me.className)}` : ""}</button>
+  </header>`;
+}
 function bindTabbar(me) {
   app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { if (!b.classList.contains("on")) go(b.dataset.tab); }));
-  app.querySelectorAll(".tabbar [data-me]").forEach((b) => (b.onclick = () => openInfo(me)));
+  app.querySelectorAll("[data-me]").forEach((b) => (b.onclick = () => openInfo(me)));
 }
 
 // ───────────── 문제 풀이 (확정 시안: QuizHome / QuizPlay / QuizResult) ─────────────
@@ -1043,10 +1186,11 @@ async function renderQuizHome() {
   const sub = expired ? "연장이 필요하면 담당 선생님께 말씀해 주세요."
     : `${day > 0 ? `${day}일차 · ` : ""}영상을 다 보면 그 편 문제가 열려요`;
 
-  app.innerHTML = `<div class="screen">
+  app.innerHTML = `<div class="screen quiz-home">
+    ${topnav("quiz", me)}
     <header class="home-head">${logo()}
       <button class="id-pill" data-me>${icon("user", { size: 16, color: "#6B6B67" })}${esc(me.loginId || user.loginId)}</button></header>
-    <div class="home-body">
+    <div class="home-body"><div class="wrap">
       <section class="home-title"><h1>${title}</h1><div class="sub">${esc(sub)}</div></section>
       ${open.length ? `<section class="sets" aria-label="${recent ? "최근 세트" : "오늘 세트"}">${todays.map(card).join("")}</section>`
         : `<div class="card empty-card">${expired ? "수강 기간이 지나 문제를 풀 수 없어요." : "아직 열린 세트가 없어요. 진도에 맞춰 하루 2세트씩 열려요."}</div>`}
@@ -1061,10 +1205,9 @@ async function renderQuizHome() {
           <span class="nm"><b>모의고사</b><span class="s">영상이 다 끝난 다음 날부터 열려요</span></span>
           ${icon("lock", { size: 15, width: 2.4, color: "#8A8A86" })}</div>
       </div></section>
-    </div>
+    </div></div>
     ${tabbar("quiz")}
   </div>`;
-  $("[data-me]").onclick = () => openInfo(me);
   bindTabbar(me);
 }
 
@@ -1124,9 +1267,11 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
             <span>${m.lastCorrect ? "맞았어요" : `아쉬워요 · 정답은 ${CIRCLED[m.answer - 1] || m.answer}`}</span></div>
           ${m.explain ? `<p class="fb-text">${nl(m.explain)}</p>` : ""}
           ${m.tip ? `<p class="fb-tip">${esc(m.tip)}</p>` : ""}
-          ${q.sceneN ? `<a class="fb-scene" href="#/watch/${esc(q.episode)}/${q.sceneN}">${icon("play", { size: 14, color: "#0F766E" })}영상에서 다시 보기 · 장면 ${pad2(q.sceneN)}</a>` : ""}
-          <button class="btn-dark sq" data-next>${last ? (wrong ? "다 풀었어요" : "결과 보기") : "다음 문제"}</button></section>`
-      : `<div class="q-foot"><button class="btn-dark sq" data-check ${pick ? "" : "disabled"}>정답 확인</button></div>`;
+          ${q.sceneN ? `<a class="fb-scene" href="#/watch/${esc(q.episode)}/${q.sceneN}"><span class="fb-thumb" hidden></span>
+            <span class="fb-st"><span class="a">${icon("play", { size: 14, color: "#0F766E" })}영상에서 다시 보기</span><span class="b">장면 ${pad2(q.sceneN)}<span class="tm"></span></span></span></a>` : ""}
+          <button class="btn-dark sq" data-next>${last ? (wrong ? "다 풀었어요" : "결과 보기") : "다음 문제"}<kbd class="kb">Enter</kbd></button></section>`
+      : `<div class="q-foot"><span class="kb-hint">숫자 키 <kbd>1</kbd>~<kbd>${q.choices.length}</kbd>로 고르고 <kbd>Enter</kbd></span>
+          <button class="btn-dark sq" data-check ${pick ? "" : "disabled"}>정답 확인<kbd class="kb">Enter</kbd></button></div>`;
     app.innerHTML = `<div class="screen quiz-screen">
       <header class="q-head">
         <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button>
@@ -1156,6 +1301,7 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
       } catch (ex) { toast(ex.message); chk.disabled = false; chk.textContent = "정답 확인"; busy = false; return; }
       busy = false; draw();
       $(".q-feedback")?.scrollIntoView({ block: "nearest" });
+      fillSceneThumb(q);
     };
     const nx = $("[data-next]");
     if (nx) nx.onclick = () => {
@@ -1174,6 +1320,33 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
       app.querySelector(".q-body")?.scrollTo(0, 0);
     };
   };
+  // 틀린 내용이 나온 장면 썸네일·시각 (넓은 화면 채점 띠에서 보임). 편 장면은 한 번만 불러옴
+  const epScenes = {};
+  async function fillSceneThumb(q) {
+    if (!q.sceneN || !window.matchMedia("(min-width: 700px)").matches) return;
+    try {
+      epScenes[q.episode] ||= (await api.loadEpisode(q.episode)).scenes;
+      const sc = epScenes[q.episode].find((x) => x.n === q.sceneN);
+      const box = $(".fb-thumb"), tm = $(".fb-scene .tm");
+      if (!sc || !box || list[i].id !== q.id) return;
+      box.innerHTML = tile(sc); box.hidden = false;
+      if (tm) tm.textContent = ` · ${fmt(sc.start)}`;
+    } catch { /* 썸네일 없이 글자만 */ }
+  }
+  // 키보드: 1~4 보기 고르기, Enter 정답 확인·다음 문제
+  const onKey = (ev) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.closest?.("input, textarea") || $(".sheet-back")) return;
+    const q = list[i];
+    const k = Number(ev.key);
+    if (!shown && k >= 1 && k <= q.choices.length) { pick = k; draw(); ev.preventDefault(); return; }
+    if (ev.key === "Enter") {
+      if (ev.target.closest?.("button, a")) return;
+      const b = $("[data-next]") || $("[data-check]");
+      if (b && !b.disabled) { ev.preventDefault(); b.click(); }
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  cleanup = () => document.removeEventListener("keydown", onKey);
   draw();
 }
 
