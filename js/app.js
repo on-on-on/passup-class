@@ -4,10 +4,10 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261204a";
-import { icon } from "./icons.js?v=20261204a";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261204a";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261204a";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261206a";
+import { icon } from "./icons.js?v=20261206a";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261206a";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261206a";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -100,7 +100,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261204a");
+    const { renderAdmin } = await import("./admin.js?v=20261206a");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -127,9 +127,7 @@ function renderLogin() {
   app.innerHTML = `<div class="screen login">
     <div class="login-intro">
     <header>${logo()}</header>
-    <div class="eyebrow">컴활 필기 강의실</div>
-    <h1>학원에서 받은 아이디로<br>들어와 주세요</h1>
-    <p class="login-sub">폰·태블릿·컴퓨터 어디서 들어와도<br>보던 곳부터 이어서 볼 수 있어요.</p>
+    <h1>컴활 필기 강의실</h1>
     </div>
     <div class="login-panel">
     <form id="loginForm" class="card" novalidate>
@@ -143,7 +141,7 @@ function renderLogin() {
     </form>
     <div class="grow"></div>
     <section class="notice">${icon("shieldCheck", { color: "#0F766E" })}
-      <div>영상에는 <b>내 아이디가 함께 표시</b>돼요. 한 계정은 한 기기에서만 볼 수 있고, 녹화·공유는 금지예요.</div></section>
+      <div>영상에는 <b>내 아이디가 함께 표시</b>돼요. 녹화·공유는 금지예요.</div></section>
     <button class="btn-dark" type="submit" form="loginForm">들어가기</button>
     </div>
   </div>`;
@@ -199,14 +197,11 @@ async function renderHome(selId) {
   const st = detail?.state;
   const completed = !!st?.completedAt;
 
-  let h1 = "이어서 볼까요?";
-  if (expired) h1 = "수강 기간이 끝났어요";
-  else if (!sel) h1 = "곧 열려요";
-  else if (completed) h1 = "다시 볼까요?";
-  else if (!st?.resumeAt) h1 = "오늘 볼 영상이에요";
-
+  const h1 = expired ? "수강 기간이 끝났어요" : "내 강의실";
   const subParts = [me.className || "컴활 필기"];
-  if (newToday && !expired) subParts.push(`오늘 새로 열린 영상 ${newToday}편`);
+  const pace = expired ? "" : paceText(me, episodes, today);
+  if (pace) subParts.push(pace);
+  else if (newToday && !expired && !me.openAll) subParts.push(`오늘 새로 열린 영상 ${newToday}편`);
   let sub = esc(subParts.join(" · "));
   if (expired) sub = "연장이 필요하면 담당 선생님께 말씀해 주세요.";
   else if (me.daysLeft !== null && me.daysLeft <= 14) sub += ` · <span class="left">${me.daysLeft}일 남음</span>`;
@@ -228,9 +223,9 @@ async function renderHome(selId) {
       <div class="thumb">${tile(cur, "full")}<span class="badge-dark">장면 ${pad2(cur.n)} / ${scenes.length}</span></div>
       <div class="info">
         <span class="play-fab">${icon("play", { color: "#FFFFFF" })}</span>
-        <div class="unit">${esc(episode.unit)} · ${episode.part}편</div>
+        <div class="unit">${esc(episode.unit)} ${episode.part}편</div>
         <div class="title">${esc(episode.title)}</div>
-        <div class="now">${completed ? "다 봤어요" : st.resumeAt ? "지금" : "처음"} · ${esc(cur.title)}</div>
+        <div class="now">${esc(cur.title)}</div>
         <div class="bar">${segs(scenes, st, completed ? 0 : cur.n)}<span class="count">${doneCount(scenes, st)}<span> / ${scenes.length}</span></span></div>
         <div class="resume-go"><span class="resume-cta">${icon("play", { size: 18, color: "#FFFFFF" })}${completed ? "다시 보기" : st.resumeAt ? "이어 보기" : "보기 시작"}</span>
           ${!completed && st.resumeAt ? `<span class="resume-left">남은 영상 약 ${Math.max(1, Math.ceil((episode.duration - st.resumeAt) / 60))}분</span>` : ""}</div>
@@ -249,7 +244,7 @@ async function renderHome(selId) {
         </button>`).join("")}</div>
     </section>`;
   } else {
-    main = `<div class="card empty-card">${expired ? "수강 기간이 지나 영상을 볼 수 없어요." : "아직 열린 영상이 없어요. 수업 진도에 맞춰 하나씩 열려요."}</div>`;
+    main = `<div class="card empty-card">${expired ? "수강 기간이 지나 영상을 볼 수 없어요." : "아직 열린 영상이 없어요."}</div>`;
   }
 
   const side = epListParts(home, sel?.id, expired);
@@ -302,31 +297,30 @@ async function renderHome(selId) {
 }
 
 // ───────────── 오늘 할 일 칸 (태블릿·PC, 시안 RespHomePC) ─────────────
-// 오늘 열린 세트(없으면 최근 2세트)의 영상·문제를 한 줄씩 체크. 문제 현황은 quizOverview
+// 날짜별 반: 오늘 열린 세트(없으면 최근 2세트) · 전부 열기 반: 안 끝낸 편 앞에서부터 2개. 문제 현황은 quizOverview
 function todaySide(home, ov) {
   const { me, episodes } = home;
   const today = kstToday();
   const open = episodes.filter((e) => e.isOpen);
   if (!open.length) return "";
-  let todays = open.filter((e) => e.opensOn === today);
-  if (!todays.length) todays = open.slice(-2);
+  const focus = focusSets(open, me, ov, today);
+  const todays = focus.list;
   const ovBy = Object.fromEntries((ov || []).map((o) => [o.episode, o]));
   const day = me.startDate ? weekdaysBetween(me.startDate, today) + 1 : 0;
   const items = [];
   let score = 0;
   for (const e of todays) {
-    const no = setNo(episodes, e.id);
     const o = ovBy[e.id] || { ready: false, total: 0, answered: 0 };
     const vDone = !!e.state?.completedAt;
     const vFrac = vDone ? 1 : e.sceneCount ? Math.min(1, e.doneCount / e.sceneCount) : 0;
     score += vFrac;
-    items.push({ done: vDone, now: !vDone, href: `#/watch/${e.id}`, label: `세트 ${no} · ${e.title} 영상`,
+    items.push({ done: vDone, now: !vDone, href: `#/watch/${e.id}`, label: `${e.title} 영상`,
       right: vDone ? "" : `${e.doneCount} / ${e.sceneCount || "-"}` });
     if (o.total) {
       const qDone = o.answered >= o.total;
       score += qDone ? 1 : o.ready ? o.answered / o.total : 0;
       items.push({ done: qDone, lock: !o.ready, href: o.ready ? (qDone ? `#/quiz/${e.id}/result` : `#/quiz/${e.id}`) : null,
-        label: `세트 ${no} · ${e.title} 문제 ${o.total}개`, right: qDone ? "" : o.ready ? `${o.answered} / ${o.total}` : "영상 다 보면" });
+        label: `${e.title} 문제 ${o.total}개`, right: qDone ? "" : o.ready ? `${o.answered} / ${o.total}` : "영상 다 보면" });
     }
   }
   const total = items.length;
@@ -342,9 +336,10 @@ function todaySide(home, ov) {
   };
   const wrongN = (ov || []).filter((o) => o.ready).reduce((n, o) => n + (o.wrongNow || 0), 0);
   const pct = total ? Math.round((score / total) * 100) : 0;
-  return `<aside class="today-side" aria-label="오늘 할 일">
+  const tdTitle = me.openAll ? "다음 할 일" : "오늘 할 일";
+  return `<aside class="today-side" aria-label="${tdTitle}">
     <section class="card td-card">
-      <div class="td-head"><h2>오늘 할 일</h2><span>${day > 0 ? `${day}일차` : ""}</span></div>
+      <div class="td-head"><h2>${tdTitle}</h2><span>${!me.openAll && day > 0 ? `${day}일차` : ""}</span></div>
       <div class="td-bar"><div class="td-track"><span style="width:${pct}%"></span></div><span class="num"><b>${doneN}</b> / ${total}</span></div>
       <div class="td-list">${items.map(row).join("")}</div>
     </section>
@@ -354,7 +349,6 @@ function todaySide(home, ov) {
             <span class="nm"><b>틀린 문제 다시 풀기</b><span class="s">지금까지 틀린 문제 ${wrongN}개</span></span>${icon("chevronRight", { size: 16, color: "#8A8A86" })}</a>`
         : `<div class="row-link big off"><span class="ico">${icon("back10", { size: 18, color: "#8A8A86" })}</span>
             <span class="nm"><b>틀린 문제 다시 풀기</b><span class="s">아직 틀린 문제가 없어요</span></span></div>`}</section>
-      <section class="notice">${icon("shieldCheck", { color: "#0F766E" })}<div>영상에는 <b>내 아이디가 함께 표시</b>돼요. 녹화·공유는 금지예요.</div></section>
     </div>
   </aside>`;
 }
@@ -373,12 +367,10 @@ function epDot(e, locked) {
   </svg>${icon("play", { size: 10, color: "#0F766E", cls: "ring-play" })}</span>`;
 }
 
-function epSub(e, locked, today) {
+function epSub(e, locked) {
   if (locked) return e.opensOn ? `${monthDay(e.opensOn)} 열려요` : "준비 중";
   if (e.state?.completedAt) return "다 봤어요";
-  const count = `장면 ${e.doneCount} / ${e.sceneCount}`;
-  if (e.state?.resumeAt || e.doneCount) return `보는 중 · ${count}`;
-  return `${e.opensOn === today ? "새로 열림" : "열림"} · ${count}`;
+  return `장면 ${e.doneCount} / ${e.sceneCount}`;
 }
 
 function epListParts(home, selId, expired) {
@@ -423,7 +415,7 @@ function epListParts(home, selId, expired) {
           const bar = side && !locked && e.sceneCount ? miniSegs(e.doneCount, e.sceneCount) : "";
           return `<button class="ep-row ${cur ? "cur" : ""} ${locked ? "locked" : ""}" data-ep="${esc(e.id)}" ${cur ? 'aria-current="true"' : ""}>
             ${epDot(e, locked)}
-            <span class="ep-txt"><span class="t">${e.part}편 ${esc(e.title)}</span><span class="s">${epSub(e, locked, today)}</span>${bar}</span>
+            <span class="ep-txt"><span class="t">${e.part}편 ${esc(e.title)}</span><span class="s">${epSub(e, locked)}</span>${bar}</span>
           </button>`;
         }).join("")}</div>
       </section>`;
@@ -579,11 +571,11 @@ async function renderWatch(id, startN) {
         <button class="icon-btn" data-fill2 aria-label="작게 보기">${icon("minimize", { size: 18, color: "#F3F2EF" })}</button>
       </div>
       <div class="w-ctrls">
-        <button class="skip" data-back aria-label="10초 뒤로">${icon("back10", { size: 28, width: 1.7 })}<span>10</span></button>
-        <button class="bigplay" data-play aria-label="재생">${icon("play", { size: 22, color: "#0B0C0C" })}</button>
-        <button class="skip" data-fwd aria-label="10초 앞으로">${icon("fwd10", { size: 28, width: 1.7 })}<span>10</span></button>
+        <button class="skip" data-back aria-label="10초 뒤로" title="10초 뒤로 (←)">${icon("back10", { size: 28, width: 1.7 })}<span>10</span></button>
+        <button class="bigplay" data-play aria-label="재생" title="재생 · 멈춤 (Space)">${icon("play", { size: 22, color: "#0B0C0C" })}</button>
+        <button class="skip" data-fwd aria-label="10초 앞으로" title="10초 앞으로 (→)">${icon("fwd10", { size: 28, width: 1.7 })}<span>10</span></button>
       </div>
-      <div class="w-note"><span id="note"></span><span class="kb-hint dark"><kbd>Space</kbd> 재생 <kbd>←</kbd><kbd>→</kbd> 10초</span></div>
+      <div class="w-note"><span id="note"></span></div>
     </section>
     <section class="w-list" id="wlist" aria-label="장면 목차"></section>
     <a class="w-quiz" id="wquiz" hidden></a>
@@ -632,7 +624,7 @@ async function renderWatch(id, startN) {
     el.cur.textContent = fmt(shown);
     el.scrub.setAttribute("aria-valuenow", String(Math.round(shown)));
     el.fwd.disabled = !completed && maxReached - t < 1;
-    el.note.textContent = completed ? "" : "앞으로는 본 곳까지만 넘길 수 있어요";
+    if (completed) el.note.textContent = "";
     el.rate.textContent = `${rate}×`;
     el.rate.setAttribute("aria-label", `재생 속도 ${rate}배`);
     drawList(ls, sc.n);
@@ -1122,7 +1114,31 @@ function bindTabbar(me) {
 // 세트 = 영상 1편 + 그 편 문제. 영상을 다 봐야(장면 90%) 문제가 열린다. 채점은 서버.
 const nl = (s) => esc(s).replace(/\n/g, "<br>");
 const setNo = (episodes, id) => episodes.findIndex((e) => e.id === id) + 1;
-const setLabel = (episodes, e) => `세트 ${setNo(episodes, e.id)} · ${esc(e.unit)} ${e.part}편`;
+const setLabel = (episodes, e) => `${esc(e.unit)} ${e.part}편`;
+
+// 지금 붙잡을 편: 날짜별 반 = 오늘 열린 것(없으면 최근 2개) · 전부 열기 반 = 안 끝낸 편(영상+문제) 앞에서부터 2개
+function focusSets(open, me, ov, today) {
+  if (me.openAll) {
+    const ovBy = Object.fromEntries((ov || []).map((o) => [o.episode, o]));
+    const left = open.filter((e) => {
+      const o = ovBy[e.id];
+      const qDone = !o || !o.total || o.answered >= o.total;
+      return !(e.state?.completedAt && qDone);
+    });
+    return { list: (left.length ? left : open.slice(-2)).slice(0, 2), mode: left.length ? "next" : "done" };
+  }
+  const t = open.filter((e) => e.opensOn === today);
+  return t.length ? { list: t, mode: "today" } : { list: open.slice(-2), mode: "recent" };
+}
+
+// 전부 열기 반: 종강일까지 하루 몇 편 보면 되는지 (평일 기준)
+function paceText(me, episodes, today) {
+  if (!me.openAll || !me.endDate || today > me.endDate) return "";
+  const left = episodes.filter((e) => e.isOpen && !e.state?.completedAt).length;
+  if (!left) return "영상을 다 봤어요";
+  const days = Math.max(1, weekdaysBetween(today, me.endDate) + 1);
+  return `하루 ${Math.ceil(left / days)}편이면 ${monthDay(me.endDate)}까지 다 봐요`;
+}
 const CIRCLED = ["①", "②", "③", "④", "⑤"];
 
 function miniSegs(done, total) {
@@ -1138,9 +1154,9 @@ async function renderQuizHome() {
   const expired = me.daysLeft !== null && me.daysLeft < 0;
   const ovBy = Object.fromEntries((ov || []).map((o) => [o.episode, o]));
   const open = expired ? [] : episodes.filter((e) => e.isOpen);
-  let todays = open.filter((e) => e.opensOn === today);
-  const recent = !todays.length;
-  if (recent) todays = open.slice(-2);
+  const focus = focusSets(open, me, ov, today);
+  const todays = focus.list;
+  const recent = focus.mode !== "today";
   const past = open.filter((e) => !todays.includes(e));
   const day = me.startDate ? weekdaysBetween(me.startDate, today) + 1 : 0;
   const wrongN = (ov || []).filter((o) => o.ready).reduce((n, o) => n + (o.wrongNow || 0), 0);
@@ -1150,7 +1166,7 @@ async function renderQuizHome() {
     const vDone = !!e.state?.completedAt;
     const qDone = o.total > 0 && o.answered >= o.total;
     const pill = vDone && qDone
-      ? `<span class="pill ok">${icon("check", { size: 12, width: 3, color: "#0B5E58" })}세트 완료</span>`
+      ? `<span class="pill ok">${icon("check", { size: 12, width: 3, color: "#0B5E58" })}완료</span>`
       : `<span class="pill">${vDone || e.state?.resumeAt || e.doneCount ? "진행 중" : "시작 전"}</span>`;
     const video = vDone
       ? `<div class="k">영상</div><div class="v">다 봤어요</div>`
@@ -1171,7 +1187,7 @@ async function renderQuizHome() {
       ${btn}</article>`;
   };
 
-  const pastRows = past.slice().reverse().map((e) => {
+  const pastRows = (me.openAll ? past : past.slice().reverse()).map((e) => {
     const o = ovBy[e.id] || {};
     const vDone = !!e.state?.completedAt;
     const qDone = o.total > 0 && o.answered >= o.total;
@@ -1182,19 +1198,19 @@ async function renderQuizHome() {
       <span class="rt">${right}</span>${icon("chevronRight", { size: 16, color: "#8A8A86" })}</a>`;
   }).join("");
 
-  const title = expired ? "수강 기간이 끝났어요" : !open.length ? "곧 열려요" : recent ? "풀 문제" : "오늘 풀 문제";
+  const title = expired ? "수강 기간이 끝났어요" : !open.length ? "문제 풀이" : me.openAll ? "다음 풀 문제" : recent ? "풀 문제" : "오늘 풀 문제";
   const sub = expired ? "연장이 필요하면 담당 선생님께 말씀해 주세요."
-    : `${day > 0 ? `${day}일차 · ` : ""}영상을 다 보면 그 편 문제가 열려요`;
+    : me.openAll ? paceText(me, episodes, today) : day > 0 ? `${day}일차` : "";
 
   app.innerHTML = `<div class="screen quiz-home">
     ${topnav("quiz", me)}
     <header class="home-head">${logo()}
       <button class="id-pill" data-me>${icon("user", { size: 16, color: "#6B6B67" })}${esc(me.loginId || user.loginId)}</button></header>
     <div class="home-body"><div class="wrap">
-      <section class="home-title"><h1>${title}</h1><div class="sub">${esc(sub)}</div></section>
-      ${open.length ? `<section class="sets" aria-label="${recent ? "최근 세트" : "오늘 세트"}">${todays.map(card).join("")}</section>`
-        : `<div class="card empty-card">${expired ? "수강 기간이 지나 문제를 풀 수 없어요." : "아직 열린 세트가 없어요. 진도에 맞춰 하루 2세트씩 열려요."}</div>`}
-      ${past.length ? `<section class="q-sec"><h2>지난 세트</h2><div class="card list-card">${pastRows}</div></section>` : ""}
+      <section class="home-title"><h1>${title}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</section>
+      ${open.length ? `<section class="sets" aria-label="${title}">${todays.map(card).join("")}</section>`
+        : `<div class="card empty-card">${expired ? "수강 기간이 지나 문제를 풀 수 없어요." : "아직 열린 영상이 없어요."}</div>`}
+      ${past.length ? `<section class="q-sec"><h2>${me.openAll ? "다른 편" : "지난 편"}</h2><div class="card list-card">${pastRows}</div></section>` : ""}
       <section class="q-sec"><h2>복습</h2><div class="card list-card">
         ${wrongN ? `<a class="row-link big" href="#/wrong">` : `<div class="row-link big off">`}
           <span class="ico warm">${icon("back10", { size: 18, color: "#C2410C" })}</span>
@@ -1269,9 +1285,8 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
           ${m.tip ? `<p class="fb-tip">${esc(m.tip)}</p>` : ""}
           ${q.sceneN ? `<a class="fb-scene" href="#/watch/${esc(q.episode)}/${q.sceneN}"><span class="fb-thumb" hidden></span>
             <span class="fb-st"><span class="a">${icon("play", { size: 14, color: "#0F766E" })}영상에서 다시 보기</span><span class="b">장면 ${pad2(q.sceneN)}<span class="tm"></span></span></span></a>` : ""}
-          <button class="btn-dark sq" data-next>${last ? (wrong ? "다 풀었어요" : "결과 보기") : "다음 문제"}<kbd class="kb">Enter</kbd></button></section>`
-      : `<div class="q-foot"><span class="kb-hint">숫자 키 <kbd>1</kbd>~<kbd>${q.choices.length}</kbd>로 고르고 <kbd>Enter</kbd></span>
-          <button class="btn-dark sq" data-check ${pick ? "" : "disabled"}>정답 확인<kbd class="kb">Enter</kbd></button></div>`;
+          <button class="btn-dark sq" data-next>${last ? (wrong ? "다 풀었어요" : "결과 보기") : "다음 문제"}</button></section>`
+      : `<div class="q-foot"><button class="btn-dark sq" data-check ${pick ? "" : "disabled"}>정답 확인</button></div>`;
     app.innerHTML = `<div class="screen quiz-screen">
       <header class="q-head">
         <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button>
@@ -1372,7 +1387,7 @@ async function renderQuizResult(id) {
       <section class="card score-card">
         <div class="sc-top">
           <div><div class="k">처음에 맞힌 문제</div><div class="big num">${right}<span> / ${qs.length}</span></div></div>
-          <div class="sc-right">${vDone ? `<span class="pill ok">${icon("check", { size: 12, width: 3, color: "#0B5E58" })}세트 ${setNo(home.episodes, id)} 완료</span>` : ""}
+          <div class="sc-right">${vDone ? `<span class="pill ok">${icon("check", { size: 12, width: 3, color: "#0B5E58" })}완료</span>` : ""}
             <span class="s">영상 ${vDone ? "다 봄" : "보는 중"} · 문제 ${answered}/${qs.length}</span></div>
         </div>
         <div class="q-segs big" aria-hidden="true">${qs.map((q) => `<span class="${q.my.firstCorrect ? "ok" : "miss"}"></span>`).join("")}</div>
@@ -1381,14 +1396,13 @@ async function renderQuizResult(id) {
         <div class="sec-row"><h2>${wrongs.length ? "아직 틀린 문제" : "틀린 문제"}</h2><span class="warm-t">${wrongs.length ? `${wrongs.length}개` : "없어요"}</span></div>
         ${wrongs.length ? `<div class="card list-card">${wrongs.map((q) => `
           <a class="row-link" href="#/wrong/${esc(id)}/${esc(q.id)}"><span class="qno num">${pad2(q.n)}</span>
-            <span class="nm"><span class="qt">${esc(q.q)}</span></span>${icon("chevronRight", { size: 16, color: "#8A8A86" })}</a>`).join("")}</div>
-          <div class="note">틀린 문제는 복습 칸 ‘틀린 문제 다시 풀기’에도 모여요. 다시 풀어 맞히면 빠져요.</div>`
+            <span class="nm"><span class="qt">${esc(q.q)}</span></span>${icon("chevronRight", { size: 16, color: "#8A8A86" })}</a>`).join("")}</div>`
           : `<div class="card empty-card">처음에 틀렸던 문제도 다시 풀어서 모두 맞혔어요.</div>`}
       </section>
     </div>
     <div class="result-foot">
       ${wrongs.length ? `<button class="btn-dark sq" data-retry>${icon("back10", { size: 17, color: "#F4F4F1", width: 2.2 })}틀린 ${wrongs.length}문제 다시 풀기</button>` : ""}
-      ${next ? `<button class="btn-line" data-nextset>다음 세트 · ${esc(next.title)}</button>` : ""}
+      ${next ? `<button class="btn-line" data-nextset>다음 편 ${esc(next.title)}</button>` : ""}
       <button class="btn-line" data-back>문제 풀이로 돌아가기</button>
     </div>
   </div>`;

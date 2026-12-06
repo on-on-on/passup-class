@@ -12,11 +12,11 @@
 //   quizWrong()       → 틀린 문제들 (마지막 답이 틀린 것)
 //   quizAnswer(qid, 보기번호) → 문제 한 줄 (my 에 정답·해설)
 //   ── 2단계: 관리자 (role = admin) ──
-//   adminClasses() · adminSaveClass({ id, name, start, days, perDay }) · adminBoard(반)
+//   adminClasses() · adminSaveClass({ id, name, start, days, perDay, openAll }) · adminBoard(반)
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
-import { applyRanges } from "./progress.js?v=20261204a";
+import { applyRanges } from "./progress.js?v=20261206a";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -68,7 +68,7 @@ export async function createApi(cfg) {
 
 // ───────────── 연습 모드 ─────────────
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261204a");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261206a");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -88,7 +88,9 @@ async function practiceApi() {
     async loadHome() {
       const db = load();
       return {
-        me: { loginId: db.user?.loginId, className: "연습 반", daysLeft: null, startDate: today },
+        // 연습: 아이디가 all 로 시작하면 '처음부터 전부 열기' 반
+        me: { loginId: db.user?.loginId, className: "연습 반", daysLeft: null, startDate: today,
+          endDate: addWeekdays(today, 19), openAll: String(db.user?.loginId || "").startsWith("all") },
         episodes: episodes.map((e) => {
           const isOpen = !!e.opensOn && e.opensOn <= today;
           const scenes = isOpen ? PRACTICE_DATA.scenes[e.id] || [] : [];
@@ -170,22 +172,22 @@ function practiceAdmin(load, save, episodes, today) {
   const seed = (db) => {
     if (db.admin) return db.admin;
     const start = addWeekdays(today, 0);
-    const cls = { id: "2601", name: "컴활 필기 1월반", startDate: start, perDay: 2, studyDays: 20, endDate: addWeekdays(start, 19) };
+    const cls = { id: "2601", name: "컴활 필기 1월반", startDate: start, perDay: 2, studyDays: 20, openAll: false, endDate: addWeekdays(start, 19) };
     const students = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i + 1}`, loginId: `2601-${String(i + 1).padStart(2, "0")}` }));
     db.admin = { classes: [cls], students, overrides: {}, until: {}, made: 12 };
     save(db);
     return db.admin;
   };
-  const sched = (cls) => episodes.map((e, i) => ({ ...e, opensOn: addWeekdays(cls.startDate, Math.floor(i / cls.perDay)) }));
+  const sched = (cls) => episodes.map((e, i) => ({ ...e, opensOn: cls.openAll ? cls.startDate : addWeekdays(cls.startDate, Math.floor(i / cls.perDay)) }));
   const fake = (k) => { let x = 0; for (const ch of k) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return x % 100; };
   return {
     async adminClasses() {
       const a = seed(load());
       return a.classes.map((c) => ({ ...c, students: a.students.filter((s) => s.loginId.startsWith(c.id + "-")).length }));
     },
-    async adminSaveClass({ id, name, start, days, perDay }) {
+    async adminSaveClass({ id, name, start, days, perDay, openAll }) {
       const db = load(); const a = seed(db);
-      const c = { id, name, startDate: nextWeekday(start), perDay: Number(perDay), studyDays: Number(days), endDate: addWeekdays(start, Number(days) - 1) };
+      const c = { id, name, startDate: nextWeekday(start), perDay: Number(perDay), studyDays: Number(days), openAll: !!openAll, endDate: addWeekdays(start, Number(days) - 1) };
       a.classes = [c, ...a.classes.filter((x) => x.id !== id)];
       save(db);
       return this.adminClasses();
@@ -290,7 +292,7 @@ async function supabaseApi(cfg) {
       const { data: sess } = await sb.auth.getSession();
       const uid = sess.session?.user?.id;
       const [prof, sched, prog, scs, dones, mine] = await Promise.all([
-        sb.from("profiles").select("login_id, access_until, classes(name, start_date, end_date)").eq("user_id", uid).maybeSingle(),
+        sb.from("profiles").select("login_id, access_until, classes(name, start_date, end_date, open_all)").eq("user_id", uid).maybeSingle(),
         sb.from("class_episodes").select("opens_on, episodes(id, unit, part, title, duration, sort, cbt_url)"),
         sb.from("episode_progress").select("episode_id, resume_at, max_reached, completed_at, last_watched_at"),
         sb.from("scenes").select("episode_id").limit(5000),
@@ -318,7 +320,8 @@ async function supabaseApi(cfg) {
         }))
         .map((e) => ({ ...e, isOpen: !!e.opensOn && e.opensOn <= today }))
         .sort((a, b) => a.sort - b.sort);
-      return { me: { loginId: p.login_id, className: p.classes?.name || "", daysLeft: daysLeft(until), startDate: p.classes?.start_date || null }, episodes };
+      return { me: { loginId: p.login_id, className: p.classes?.name || "", daysLeft: daysLeft(until), startDate: p.classes?.start_date || null,
+        endDate: p.classes?.end_date || null, openAll: !!p.classes?.open_all }, episodes };
     },
 
     async loadEpisode(id) {
@@ -369,8 +372,8 @@ async function supabaseApi(cfg) {
 
     // ── 관리자 ──
     adminClasses: () => rpc("admin_classes", {}, "반 목록을 불러오지 못했어요."),
-    adminSaveClass: ({ id, name, start, days, perDay }) =>
-      rpc("admin_save_class", { p_id: id, p_name: name, p_start: start, p_days: Number(days), p_per_day: Number(perDay) }, "반을 저장하지 못했어요."),
+    adminSaveClass: ({ id, name, start, days, perDay, openAll }) =>
+      rpc("admin_save_class", { p_id: id, p_name: name, p_start: start, p_days: Number(days), p_per_day: Number(perDay), p_open_all: !!openAll }, "반을 저장하지 못했어요."),
     adminBoard: (cls) => rpc("admin_board", { p_class: cls }, "현황을 불러오지 못했어요."),
     adminShift: (userId, mode) => rpc("admin_shift", { p_user: userId, p_mode: mode }, "바꾸지 못했어요."),
     adminExtend: (userId) => rpc("admin_extend", { p_user: userId, p_days: 30 }, "기간을 늘리지 못했어요."),

@@ -2,7 +2,7 @@
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
 // 지키는 것: 수강생 이름은 이 화면(브라우저)에서만 쓰고 서버로 보내지 않는다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261204a";
+import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261206a";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -40,7 +40,7 @@ export async function renderAdmin(ctx) {
     const item = (key, ic, label) => `<a href="#/admin/${key}/${esc(cur ? cur.id : "")}" class="nav-i ${on === key ? "on" : ""}" ${on === key ? 'aria-current="page"' : ""}>${icon(ic, { size: 18 })}${label}</a>`;
     return `<nav class="adm-nav" aria-label="관리자 메뉴">
       <div class="brand">${ctx.logo()}<span class="tag-adm">관리자</span></div>
-      ${cur ? item("class", "calendar", "반 · 진도표") + item("progress", "chart", "현황") + item("roster", "users", "명단 · 계정") : ""}
+      ${cur ? item("class", "calendar", "진도표") + item("progress", "chart", "현황") + item("roster", "users", "계정") : ""}
       <div class="nav-h">반</div>
       ${classes.map((c) => `<a class="cls ${cur && c.id === cur.id && !(view === "class" && classId === "new") ? "on" : ""}" href="#/admin/${on === "class" && classId === "new" ? "class" : on}/${esc(c.id)}">
         <span>${esc(c.name)}</span><small>${classState(c)}</small></a>`).join("")}
@@ -73,12 +73,12 @@ export async function renderAdmin(ctx) {
     if (!isNew) { try { board = await api.adminBoard(cur.id); } catch (e) { return fail(e); } }
     if (disposed) return;
     const today = kstToday();
-    const c = isNew ? { id: "", name: "", startDate: nextWeekday(today), studyDays: 20, perDay: 2 } : board.class;
+    const c = isNew ? { id: "", name: "", startDate: nextWeekday(today), studyDays: 20, perDay: 2, openAll: false } : board.class;
     const eps = board ? board.episodes : [];
     const dayNo = c.startDate ? weekdaysBetween(c.startDate, today) + 1 : 0;
 
     const rows = [];
-    if (board && c.startDate) {
+    if (board && c.startDate && !c.openAll) {
       const byDate = {};
       eps.forEach((e, k) => { if (e.opensOn) (byDate[e.opensOn] ||= []).push({ ...e, no: k + 1 }); });
       const lastEp = eps.reduce((m, e) => (e.opensOn && e.opensOn > m ? e.opensOn : m), "");
@@ -91,19 +91,28 @@ export async function renderAdmin(ctx) {
         const sets = byDate[date] || [];
         const st = sets.length ? (d > c.studyDays ? "기간 넘음" : date < today ? "열림" : date === today ? "오늘 열림" : "예약")
           : d >= reviewFrom ? "복습" : "등록 전";
+        const prev = rows[rows.length - 1];
+        // 아무것도 없는 날(등록 전·복습)이 이어지면 한 줄로
+        if (!sets.length && prev && !prev.sets.length && prev.st === st) { prev.dEnd = d; prev.dateEnd = date; prev.today ||= date === today; continue; }
         rows.push({ d, date, sets, st, today: date === today });
       }
     }
     const stCls = { "열림": "ok", "오늘 열림": "today", "예약": "", "복습": "review", "기간 넘음": "warn", "등록 전": "" };
     const table = rows.length ? `<div class="tbl-wrap"><table class="a-tbl">
-      <thead><tr><th scope="col" style="width:76px">일차</th><th scope="col" style="width:130px">날짜</th><th scope="col">열리는 세트 (영상 + 문제)</th><th scope="col" style="width:104px">상태</th></tr></thead>
+      <thead><tr><th scope="col" style="width:100px">일차</th><th scope="col" style="width:230px">날짜</th><th scope="col">열리는 세트 (영상 + 문제)</th><th scope="col" style="width:104px">상태</th></tr></thead>
       <tbody>${rows.map((r) => `<tr class="${r.today ? "is-today" : ""}">
-        <td class="b num">${r.d}일차</td><td class="num">${md(r.date)}(${wd(r.date)})${r.today ? " · 오늘" : ""}</td>
+        <td class="b num">${r.dEnd ? `${r.d}~${r.dEnd}일차` : `${r.d}일차`}</td><td class="num">${md(r.date)}(${wd(r.date)})${r.dEnd ? ` ~ ${md(r.dateEnd)}(${wd(r.dateEnd)})` : ""}${r.today && !r.dEnd ? " · 오늘" : ""}</td>
         <td><div class="set-chips">${r.sets.length ? r.sets.map((e) => `<span class="sc open"><b class="num">${e.no}</b>${esc(e.unit)} ${e.part}편 ${esc(e.title)}</span>`).join("")
-          : r.st === "복습" ? `<span class="sc">요약편 · 틀린 문제 · 모의고사</span>` : `<span class="sc empty">새 편이 등록되면 채워져요</span>`}</div></td>
-        <td><span class="st ${stCls[r.st]}">${r.st}</span></td></tr>`).join("")}</tbody></table></div>
-      <p class="tbl-note">새 편을 등록하면 이 표가 저절로 다시 계산돼요. 공휴일은 빼지 않아요 — 쉬는 날이 있으면 개강일을 조정하거나 현황에서 수강생별로 미뤄 주세요.</p>`
-      : `<p class="tbl-note">${isNew ? "저장하면 진도표가 만들어져요." : "개강일을 넣으면 진도표가 만들어져요."}</p>`;
+          : r.st === "복습" ? `<span class="sc">요약편 · 틀린 문제 · 모의고사</span>` : `<span class="sc empty">아직 등록 안 된 편</span>`}</div></td>
+        <td><span class="st ${stCls[r.st]}">${r.st}</span></td></tr>`).join("")}</tbody></table></div>`
+      : board && c.openAll && c.startDate ? `<div class="tbl-wrap"><table class="a-tbl">
+      <thead><tr><th scope="col" style="width:76px">순서</th><th scope="col">편 (영상 + 문제)</th><th scope="col" style="width:150px">열리는 날</th><th scope="col" style="width:104px">상태</th></tr></thead>
+      <tbody>${eps.map((e, k) => {
+        const st = !e.opensOn ? "준비 중" : e.opensOn <= today ? "열림" : "예약";
+        return `<tr><td class="b num">${k + 1}</td><td><div class="set-chips"><span class="sc ${e.opensOn ? "open" : "empty"}">${esc(e.unit)} ${e.part}편 ${esc(e.title)}</span></div></td>
+          <td class="num">${e.opensOn ? `${md(e.opensOn)}(${wd(e.opensOn)})` : "-"}</td><td><span class="st ${st === "열림" ? "ok" : ""}">${st}</span></td></tr>`;
+      }).join("")}</tbody></table></div>`
+      : "";
 
     // 수강생별 예외 요약
     const exc = board ? board.students.filter((s) => Object.keys(s.overrides || {}).length).map((s) => {
@@ -124,41 +133,42 @@ export async function renderAdmin(ctx) {
     shell("class", `
       <div class="adm-top"><div>
         <h1>${isNew ? "새 반 만들기" : esc(c.name)}</h1>
-        ${isNew ? `<p class="adm-sub">반 번호는 아이디 앞자리가 돼요 (예: 2601 → 2601-01, 2601-02 …)</p>` : `<div class="chips-a">
+        ${isNew ? `<p class="adm-sub">반 번호가 아이디 앞자리가 돼요. 2601 → 2601-01</p>` : `<div class="chips-a">
           <span>수강생 ${board.students.length}명</span><span>개강 ${full(c.startDate)}</span>
-          ${dayNo > 0 && dayNo <= c.studyDays ? `<span class="on">오늘 ${dayNo}일차</span>` : ""}</div>`}
+          ${c.openAll ? `<span>처음부터 전부 열기</span>` : dayNo > 0 && dayNo <= c.studyDays ? `<span class="on">오늘 ${dayNo}일차</span>` : ""}</div>`}
       </div></div>
       <div class="adm-cols">
         <section class="a-card grow3">
           <div class="a-head">
-            <div><h2>진도표</h2><p>개강일만 넣으면 평일마다 하루 ${c.perDay}세트씩, 그날 0시에 열려요. 영상이 다 열리고 남는 날은 복습이에요.</p></div>
+            <div class="a-title"><h2>진도표</h2></div>
             <form class="a-form" data-form novalidate>
               ${isNew ? `<label>반 번호<input name="id" required pattern="[0-9A-Za-z]{2,12}" placeholder="2601" style="width:96px"></label>` : ""}
-              <label>반 이름<input name="name" required value="${esc(c.name)}" placeholder="컴활 필기 1월반" style="width:170px"></label>
-              <label>개강일<input name="start" type="date" required value="${esc(c.startDate || "")}" style="width:150px"></label>
-              <label>필기 기간<span class="unit"><input name="days" type="number" min="1" max="120" required value="${c.studyDays}" style="width:72px">일</span></label>
-              <label>하루에<span class="unit"><input name="perDay" type="number" min="1" max="5" required value="${c.perDay}" style="width:60px">세트</span></label>
+              <label>반 이름<input name="name" required value="${esc(c.name)}" placeholder="컴활 필기 1월반" style="width:140px"></label>
+              <label>개강일<input name="start" type="date" required value="${esc(c.startDate || "")}" style="width:140px"></label>
+              <label>필기 기간(일)<input name="days" type="number" min="1" max="120" required value="${c.studyDays}" style="width:84px"></label>
+              <label>여는 방식<select name="mode" data-mode style="width:132px">
+                <option value="daily" ${c.openAll ? "" : "selected"}>평일마다 나눠서</option>
+                <option value="all" ${c.openAll ? "selected" : ""}>처음부터 전부</option></select></label>
+              <label data-perday ${c.openAll ? "hidden" : ""}>하루 세트<input name="perDay" type="number" min="1" max="5" required value="${c.perDay}" style="width:70px"></label>
               <button class="a-btn dark" type="submit">${isNew ? "반 만들기" : "저장"}</button>
             </form>
           </div>
           ${table}
         </section>
         ${isNew ? "" : `<aside class="adm-side">
-          <section class="a-card pad">
+          ${c.openAll ? "" : `<section class="a-card pad">
             <h2>수강생별 예외</h2>
-            <p class="muted">결석했거나 진도가 빠른 수강생만 따로 조정해요. 현황에서 수강생을 골라 미루기·먼저 열기를 할 수 있어요.</p>
             <div class="exc">${exc.length ? exc.map((x) => `<div class="exc-row">
                 <span class="exc-ic ${x.early ? "early" : ""}">${icon(x.early ? "chevronsRight" : "arrowRight", { size: 16, color: x.early ? "#0B5E58" : "#5A5A56" })}</span>
                 <div class="nm"><b class="num">${esc(x.s.loginId)}</b><span>${esc(x.text)}</span></div>
                 <button class="a-icon" data-clear="${esc(x.s.userId)}" aria-label="${esc(x.s.loginId)} 예외 되돌리기">${icon("undo", { size: 16, color: "#6B6B67" })}</button></div>`).join("")
               : `<div class="exc-empty">지금은 예외가 없어요.</div>`}</div>
             <a class="a-btn dashed" href="#/admin/progress/${esc(c.id)}">+ 현황에서 예외 추가</a>
-          </section>
+          </section>`}
           <section class="a-card pad">
             <h2>수강 기간</h2>
             <div class="kv"><span>필기 끝나는 날</span><b class="num">${full(c.endDate)}</b></div>
             <div class="kv"><span>영상 볼 수 있는 날</span><b class="num">${c.endDate ? full(addDays(c.endDate, 60)) + "까지" : "-"}</b></div>
-            <p class="muted">끝나는 날 + 60일. 시험이 늦는 수강생은 현황에서 한 명씩 30일 늘려요.</p>
           </section>
         </aside>`}
       </div>`);
@@ -172,11 +182,12 @@ export async function renderAdmin(ctx) {
       const btn = e.currentTarget.querySelector("button[type=submit]");
       btn.disabled = true; btn.textContent = "저장 중…";
       try {
-        await api.adminSaveClass({ id: isNew ? v.id : c.id, name: v.name.trim(), start: v.start, days: v.days, perDay: v.perDay });
+        await api.adminSaveClass({ id: isNew ? v.id : c.id, name: v.name.trim(), start: v.start, days: v.days, perDay: v.perDay || c.perDay || 2, openAll: v.mode === "all" });
         toast(isNew ? "반을 만들었어요." : "저장했어요. 진도표를 다시 계산했어요.");
         go(`#/admin/class/${isNew ? v.id : c.id}`);
       } catch (ex) { toast(ex.message); btn.disabled = false; btn.textContent = isNew ? "반 만들기" : "저장"; }
     };
+    $("[data-mode]").onchange = (e) => { $("[data-perday]").hidden = e.target.value === "all"; };
     app.querySelectorAll("[data-clear]").forEach((b) => (b.onclick = async () => {
       b.disabled = true;
       try { await api.adminShift(b.dataset.clear, "clear"); toast("반 진도로 되돌렸어요."); go(location.hash); }
@@ -193,7 +204,8 @@ export async function renderAdmin(ctx) {
     const c = board.class;
     const allEps = board.episodes.map((e, k) => ({ ...e, no: k + 1 }));
     const cols = allEps.filter((e) => e.opensOn && e.opensOn <= today);
-    const todays = allEps.filter((e) => e.opensOn === today);
+    // 전부 열기 반은 '오늘 세트'가 없으니 열린 편 전체로 센다
+    const todays = c.openAll ? cols : allEps.filter((e) => e.opensOn === today);
     const cellBy = {};
     board.cells.forEach((x) => { cellBy[x.userId + "|" + x.episode] = x; });
     const dayNo = c.startDate ? weekdaysBetween(c.startDate, today) + 1 : 0;
@@ -215,13 +227,13 @@ export async function renderAdmin(ctx) {
     const sumA = board.cells.reduce((m, x) => m + x.answered, 0);
     const sumR = board.cells.reduce((m, x) => m + x.firstCorrect, 0);
     const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-    const todayLabel = todays.length ? `오늘 세트 ${todays.map((e) => e.no).join("·")}` : "오늘 열린 세트 없음";
+    const todayLabel = c.openAll ? "열린 편 전체" : todays.length ? `오늘 세트 ${todays.map((e) => e.no).join("·")}` : "오늘 열린 세트 없음";
 
     let selected = null;
     const draw = () => {
       shell("progress", `
-        <div class="adm-sub-top">${esc(c.name)}${dayNo > 0 ? ` · ${dayNo}일차` : ""}</div>
-        <h1>누가 어디까지 했나</h1>
+        <div class="adm-sub-top">${esc(c.name)}${dayNo > 0 && !c.openAll ? ` · ${dayNo}일차` : ""}</div>
+        <h1>현황</h1>
         <section class="sum-cards" aria-label="오늘 요약">
           <div class="a-card sum"><div class="k">${todayLabel} · 영상 다 봄</div>
             <div class="v num">${vCount ?? "-"}<span> / ${n}명</span></div><div class="bar"><span style="width:${pctOf(vCount || 0, n)}%"></span></div></div>
@@ -235,12 +247,12 @@ export async function renderAdmin(ctx) {
               <span><i class="lg done"></i>영상 + 문제 끝 (숫자 = 처음에 맞힌 수)</span>
               <span><i class="lg quiz"></i>영상만 끝</span>
               <span><i class="lg none"></i>보는 중 · 시작 전</span>
-              <span><i class="lg delay"></i>미룸</span>
+              ${c.openAll ? "" : `<span><i class="lg delay"></i>미룸</span>`}
             </div>
             ${!n ? `<div class="empty-a">이 반에는 아직 수강생이 없어요. <a href="#/admin/roster/${esc(c.id)}">명단 · 계정</a>에서 만들어 주세요.</div>`
               : !cols.length ? `<div class="empty-a">아직 열린 세트가 없어요. ${c.startDate ? `${full(c.startDate)}부터 열려요.` : "반 · 진도표에서 개강일을 넣어 주세요."}</div>`
               : `<div class="tbl-wrap"><table class="a-tbl grid">
-              <thead><tr><th scope="col" class="idc">아이디</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
+              <thead><tr><th scope="col" class="idc">아이디</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${c.openAll ? `${esc(e.unit)} ${e.part}편` : e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
               <tbody>${board.students.map((s) => `<tr class="${selected === s.userId ? "sel" : ""}">
                 <th scope="row" class="idc"><button class="id-btn num" data-u="${esc(s.userId)}" aria-pressed="${selected === s.userId}">${esc(s.loginId)}</button></th>
                 ${cols.map((e) => { const st = cellState(s, e); return `<td><div class="cell ${st.k}" ${st.title ? `title="${esc(st.title)}"` : ""}>${esc(st.t)}</div></td>`; }).join("")}
@@ -254,7 +266,7 @@ export async function renderAdmin(ctx) {
 
     function panel() {
       const s = board.students.find((x) => x.userId === selected);
-      if (!s) return `<section class="a-card pad"><h2>수강생을 골라 주세요</h2><p class="muted">표에서 아이디를 누르면 미루기 · 먼저 열기 · 기간 늘리기 · 비밀번호 초기화를 할 수 있어요.</p></section>`;
+      if (!s) return `<section class="a-card pad"><h2>수강생을 골라 주세요</h2><p class="muted">표에서 아이디를 누르세요.</p></section>`;
       const mine = board.cells.filter((x) => x.userId === s.userId);
       const ans = mine.reduce((m, x) => m + x.answered, 0), right = mine.reduce((m, x) => m + x.firstCorrect, 0), wrongNow = mine.reduce((m, x) => m + x.wrongNow, 0);
       const doing = (() => {
@@ -279,14 +291,13 @@ export async function renderAdmin(ctx) {
           <div><dt>수강 기간</dt><dd class="num">${s.accessUntil ? `${md(s.accessUntil)}까지` : "제한 없음"}</dd></div>
         </dl>
         <div class="btn-grid">
-          <button class="a-btn" data-act="delay">세트 미루기</button>
-          <button class="a-btn" data-act="early">먼저 열기</button>
+          ${c.openAll ? "" : `<button class="a-btn" data-act="delay" title="오늘부터 열릴 세트를 이 수강생만 평일 하루씩 뒤로">세트 미루기</button>
+          <button class="a-btn" data-act="early" title="다음에 열릴 세트를 오늘 열어 줌">먼저 열기</button>`}
           <button class="a-btn" data-act="extend">기간 +30일</button>
           <button class="a-btn dark" data-act="reset">비밀번호 초기화</button>
           ${hasOv ? `<button class="a-btn span2" data-act="clear">${icon("undo", { size: 16 })}반 진도로 되돌리기</button>` : ""}
         </div>
         <div class="pw-out" data-pw hidden></div>
-        <p class="muted">세트 미루기 = 오늘부터 열릴 세트를 이 수강생만 평일 하루씩 뒤로. 먼저 열기 = 다음에 열릴 세트를 오늘 열어 줌.</p>
       </section>`;
     }
 
@@ -334,7 +345,7 @@ export async function renderAdmin(ctx) {
       const step = made ? 3 : names.length ? 2 : 1;
       const rows = made || names.map((nm, k) => ({ name: nm, loginId: nextId(k), password: "" }));
       shell("roster", `
-        <div class="adm-sub-top">명단 · 계정 · ${esc(c.name)}</div>
+        <div class="adm-sub-top">${esc(c.name)}</div>
         <h1>명단 올려서 계정 만들기</h1>
         <ol class="steps">
           <li class="${step > 1 ? "done" : step === 1 ? "now" : ""}" ${step === 1 ? 'aria-current="step"' : ""}>${step > 1 ? icon("check", { size: 13, width: 3 }) : ""}1 명단 넣기</li>
