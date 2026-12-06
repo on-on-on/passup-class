@@ -483,12 +483,16 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
 .muted { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--sub); }
 .a-head { padding: 20px 22px 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
 .a-head > div { min-width: 240px; flex: 1 1 260px; }
+.a-head > .a-title { min-width: 0; flex: 1 0 100%; }
 .a-head h2 { font-size: 18px; }
 .a-head p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--sub); }
 .a-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .a-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sub); }
 .a-form input { height: 40px; box-sizing: border-box; border: 1px solid #DEDED8; border-radius: 10px; padding: 0 10px; font-family: inherit; font-size: 14px; font-weight: 650; color: var(--ink); background: #fff; }
 .a-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.a-form select { height: 40px; box-sizing: border-box; border: 1px solid #DEDED8; border-radius: 10px; padding: 0 8px; font-family: inherit; font-size: 14px; font-weight: 650; color: var(--ink); background: #fff; }
+.a-form select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.a-form label[hidden] { display: none; }
 .a-form .unit { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; font-weight: 650; }
 .a-btn { height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 16px; border: 1px solid #DEDED8; border-radius: 12px; background: #fff; color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .a-btn:hover { background: #F7F7F4; }
@@ -821,7 +825,7 @@ kbd { font-family: inherit; }
 
 @media (min-width: 1280px) {
   .home-grid { grid-template-columns: 268px minmax(0, 1fr) 300px; }
-  .home-grid > .today-side { grid-column: 3; grid-row: 1 / span 20; align-self: start; position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; margin-top: 0; }
+  .home-grid > .today-side { grid-column: 3; grid-row: 1 / span 20; align-self: start; position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; margin-top: 0; align-items: stretch; }
 }
 /* 폰 크기 아래에서는 로그인 두 칸 래퍼가 원래 흐름 그대로 */
 @media (max-width: 1023px) {
