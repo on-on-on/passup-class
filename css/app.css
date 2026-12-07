@@ -833,3 +833,17 @@ kbd { font-family: inherit; }
 @media (max-width: 1023px) {
   .login-panel { flex: 1; display: flex; flex-direction: column; }
 }
+
+/* 과목 › 섹션 › 강 목록 */
+.subj-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 14px 6px 2px; }
+.subj-head .nm { font-size: 12px; font-weight: 750; color: var(--accent); letter-spacing: -0.2px; }
+.subj-head .meta { font-size: 12px; font-weight: 600; color: var(--mute); }
+.subj-head.muted { margin-top: 10px; padding: 14px 6px; border-top: 1px solid #EFEFEA; }
+.subj-head.muted .nm { color: var(--mute); }
+.unit-head .code { display: flex; flex-direction: column; gap: 2px; }
+.unit-head .rng { font-size: 12px; font-weight: 550; color: var(--mute); letter-spacing: -0.2px; }
+.ep-row.planned { cursor: default; }
+.ep-row.planned .t { color: #A3A39F; font-weight: 600; }
+.ep-row.planned .s { color: #BDBDB8; }
+.dot.plan { background: transparent; border: 1.5px dashed #D3D3CE; width: 28px; height: 28px; }
+.chip.all { background: transparent; border: 1px solid #DCDCD6; color: var(--sub); }
