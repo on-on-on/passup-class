@@ -4,10 +4,11 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261207a";
-import { icon } from "./icons.js?v=20261207a";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261207a";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261207a";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261207b";
+import { icon } from "./icons.js?v=20261207b";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261207b";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261207b";
+import { CURRICULUM, LECTURE, lecLabel, lecFull } from "./curriculum.js?v=20261207b";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -101,7 +102,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261207a");
+    const { renderAdmin } = await import("./admin.js?v=20261207b");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -202,16 +203,20 @@ async function renderHome(selId) {
   const subParts = [me.className || "컴활 필기"];
   const pace = expired ? "" : paceText(me, episodes, today);
   if (pace) subParts.push(pace);
-  else if (newToday && !expired && !me.openAll) subParts.push(`오늘 새로 열린 영상 ${newToday}편`);
+  else if (newToday && !expired && !me.openAll) subParts.push(`오늘 새로 열린 강의 ${newToday}개`);
   let sub = esc(subParts.join(" · "));
   if (expired) sub = "연장이 필요하면 담당 선생님께 말씀해 주세요.";
   else if (me.daysLeft !== null && me.daysLeft <= 14) sub += ` · <span class="left">${me.daysLeft}일 남음</span>`;
 
-  const chips = episodes.map((e) => {
+  // 칩: 지금 강 앞 1개 · 지금 · 뒤 2개 + 오늘 새로 열린 강 → 끝에 '전체 N강'
+  const selIdx = sel ? episodes.findIndex((e) => e.id === sel.id) : 0;
+  const near = episodes.filter((e, i) => (i >= selIdx - 1 && i <= selIdx + 2) || (!me.openAll && e.opensOn === today));
+  const lecTotal = Object.values(LECTURE).filter((l) => l.subject === 1).length;
+  const chips = near.map((e) => {
     const locked = expired || !e.isOpen;
     return `<button class="chip ${sel && e.id === sel.id ? "on" : ""}" data-ep="${esc(e.id)}" ${locked ? 'data-locked="1"' : ""}>
-      ${locked ? icon("lock", { size: 13, width: 2.4, color: "#8A8A86" }) : ""}${e.part}편 ${esc(e.title)}</button>`;
-  }).join("");
+      ${locked ? icon("lock", { size: 13, width: 2.4, color: "#8A8A86" }) : ""}${lecLabel(e.id)} ${esc(e.title)}</button>`;
+  }).join("") + `<button class="chip all" data-chip-all>전체 ${lecTotal}강${icon("chevronRight", { size: 14, color: "#6B6B67" })}</button>`;
 
   let main = "";
   if (detail) {
@@ -224,7 +229,7 @@ async function renderHome(selId) {
       <div class="thumb">${tile(cur, "full")}<span class="badge-dark">장면 ${pad2(cur.n)} / ${scenes.length}</span></div>
       <div class="info">
         <span class="play-fab">${icon("play", { color: "#FFFFFF" })}</span>
-        <div class="unit">${esc(episode.unit)} ${episode.part}편</div>
+        <div class="unit">${LECTURE[episode.id] ? `${LECTURE[episode.id].subject}과목 ${LECTURE[episode.id].no}강 · ${esc(LECTURE[episode.id].section)}` : esc(episode.title)}</div>
         <div class="title">${esc(episode.title)}</div>
         <div class="now">${esc(cur.title)}</div>
         <div class="bar">${segs(scenes, st, completed ? 0 : cur.n)}<span class="count">${doneCount(scenes, st)}<span> / ${scenes.length}</span></span></div>
@@ -233,7 +238,7 @@ async function renderHome(selId) {
       </div>
     </a>
     <section class="scenes-sec">
-      <div class="sec-head"><h2>이 편의 장면</h2>
+      <div class="sec-head"><h2>이 강의 장면</h2>
         <button class="more" data-all>전체 ${scenes.length}개${icon("chevronRight", { size: 16, color: "#6B6B67" })}</button></div>
       <div class="strip">${scenes.map((sc) => `
         <button class="strip-item ${canGo(sc) ? "" : "locked"}" data-n="${sc.n}">
@@ -253,17 +258,17 @@ async function renderHome(selId) {
     ${topnav("home", me)}
     <header class="home-head">${logo()}
       <div class="head-right">
-        <button class="list-btn" data-list aria-label="전체 편 목록" aria-haspopup="dialog"><span>${icon("list", { size: 17, color: "#121212" })}</span></button>
+        <button class="list-btn" data-list aria-label="전체 강의 목록" aria-haspopup="dialog"><span>${icon("list", { size: 17, color: "#121212" })}</span></button>
         <button class="id-pill" data-me>${icon("user", { size: 16, color: "#6B6B67" })}${esc(me.loginId || user.loginId)}</button>
       </div></header>
     <div class="home-body">
       <div class="home-grid">
-        <aside class="ep-side" aria-label="전체 편">
-          <div class="side-head"><h2>전체 편</h2><span>${side.summary}</span></div>
+        <aside class="ep-side" aria-label="전체 강의">
+          <div class="side-head"><h2>전체 강의</h2><span>${side.summary}</span></div>
           <div class="side-list">${side.list(true)}</div>
         </aside>
         <section class="home-title"><h1>${h1}</h1><div class="sub">${sub}</div></section>
-        <nav class="chips" aria-label="편 고르기">${chips}</nav>
+        <nav class="chips" aria-label="강의 고르기">${chips}</nav>
         ${main}
         ${wide && !expired ? todaySide(home, ov) : ""}
       </div>
@@ -278,6 +283,7 @@ async function renderHome(selId) {
     go(`#/ep/${e.id}`);
   }));
   $("[data-list]").onclick = () => openEpisodeList(home, sel?.id, expired);
+  const ca = $("[data-chip-all]"); if (ca) ca.onclick = () => openEpisodeList(home, sel?.id, expired);
   bindTabbar(me);
 
   if (detail) {
@@ -383,43 +389,57 @@ function epListParts(home, selId, expired) {
   const done = open.reduce((n, e) => n + e.doneCount, 0);
   const summary = expired ? "수강 기간이 끝났어요" : total ? `진도율 <b>${Math.round((done / total) * 100)}%</b>` : "아직 열린 영상이 없어요";
 
-  // 단원별 묶음 (편 순서 그대로)
-  const units = [];
-  for (const e of episodes) {
-    let u = units.find((x) => x.code === e.unit);
-    if (!u) units.push((u = { code: e.unit, eps: [] }));
-    u.eps.push(e);
-  }
-  const selUnit = episodes.find((e) => e.id === selId)?.unit;
-  const unitMeta = (u) => {
-    const opened = u.eps.filter((e) => !isLocked(e));
-    if (!opened.length) {
-      const next = u.eps.map((e) => e.opensOn).filter(Boolean).sort()[0];
-      return next && !expired ? `${monthDay(next)} 열려요` : "준비 중";
-    }
-    if (u.eps.every((e) => e.state?.completedAt)) return "다 봤어요";
-    return `${u.eps.length}편`;
+  // 과목 › 섹션 › 강 (목차는 curriculum.js). 아직 안 올린 강은 '준비 중' 줄
+  const byId = Object.fromEntries(episodes.map((e) => [e.id, e]));
+  const selSec = LECTURE[selId]?.section;
+  const mins = (sec) => {
+    const eps = sec.lectures.map(([id]) => byId[id]);
+    return eps.every((e) => e?.duration) ? ` · ${Math.round(eps.reduce((n, e) => n + e.duration, 0) / 60)}분` : "";
   };
-  // side = 넓은 화면 왼쪽 칸: 편마다 장면 진도 막대를 함께 보여 줌
-  const list = (side) => units.map((u, i) => {
-    const allLocked = u.eps.every(isLocked);
-    const expanded = u.code === selUnit || (!selUnit && i === 0);
-    return `${i ? '<div class="unit-line"></div>' : ""}
-      <section class="unit">
-        <button class="unit-head ${allLocked ? "muted" : ""}" data-unit aria-expanded="${expanded}">
-          <span class="code">${esc(u.code)}</span><span class="meta">${unitMeta(u)}</span>
-          ${icon("chevronRight", { size: 18, color: expanded ? "#6B6B67" : "#B5B5B0", cls: "chev" })}
-        </button>
-        <div class="unit-eps" ${expanded ? "" : "hidden"}>${u.eps.map((e) => {
-          const locked = isLocked(e);
-          const cur = e.id === selId;
-          const bar = side && !locked && e.sceneCount ? miniSegs(e.doneCount, e.sceneCount) : "";
-          return `<button class="ep-row ${cur ? "cur" : ""} ${locked ? "locked" : ""}" data-ep="${esc(e.id)}" ${cur ? 'aria-current="true"' : ""}>
-            ${epDot(e, locked)}
-            <span class="ep-txt"><span class="t">${e.part}편 ${esc(e.title)}</span><span class="s">${epSub(e, locked)}</span>${bar}</span>
-          </button>`;
-        }).join("")}</div>
-      </section>`;
+  const secMeta = (sec) => {
+    const eps = sec.lectures.map(([id]) => byId[id]).filter(Boolean);
+    const opened = eps.filter((e) => !isLocked(e));
+    if (!eps.length) return "준비 중";
+    if (eps.length === sec.lectures.length && eps.every((e) => e.state?.completedAt)) return "다 봤어요";
+    if (!opened.length) {
+      const next = eps.map((e) => e.opensOn).filter(Boolean).sort()[0];
+      return next && !expired ? `${monthDay(next)} 열려요` : `${sec.lectures.length}강`;
+    }
+    const done = eps.filter((e) => e.state?.completedAt).length;
+    return `${done} / ${sec.lectures.length}강`;
+  };
+  const row = (id, title, side) => {
+    const e = byId[id];
+    const no = LECTURE[id].no;
+    if (!e) return `<div class="ep-row planned"><span class="dot plan"></span>
+      <span class="ep-txt"><span class="t">${no}강 ${esc(title)}</span><span class="s">준비 중</span></span></div>`;
+    const locked = isLocked(e);
+    const cur = e.id === selId;
+    const bar = side && !locked && e.sceneCount && !e.state?.completedAt ? miniSegs(e.doneCount, e.sceneCount) : "";
+    const len = e.duration ? ` · ${Math.round(e.duration / 60)}분` : "";
+    return `<button class="ep-row ${cur ? "cur" : ""} ${locked ? "locked" : ""}" data-ep="${esc(e.id)}" ${cur ? 'aria-current="true"' : ""}>
+      ${epDot(e, locked)}
+      <span class="ep-txt"><span class="t">${no}강 ${esc(e.title)}</span><span class="s">${epSub(e, locked)}${locked ? "" : len}</span>${bar}</span>
+    </button>`;
+  };
+  const list = (side) => CURRICULUM.map((subj) => {
+    const n = subj.sections.reduce((k, sec) => k + sec.lectures.length, 0);
+    if (!n) return `<div class="subj-head muted"><span class="nm">${subj.no}과목 ${esc(subj.name)}</span><span class="meta">준비 중</span></div>`;
+    return `<div class="subj-head"><span class="nm">${subj.no}과목 ${esc(subj.name)}</span><span class="meta">${n}강</span></div>
+      ${subj.sections.map((sec, i) => {
+        const has = sec.lectures.some(([id]) => byId[id]);
+        const expanded = sec.name === selSec || (!selSec && i === 0);
+        const first = LECTURE[sec.lectures[0][0]].no, last = LECTURE[sec.lectures.at(-1)[0]].no;
+        return `${i ? '<div class="unit-line"></div>' : ""}
+        <section class="unit">
+          <button class="unit-head ${has ? "" : "muted"}" data-unit aria-expanded="${expanded}">
+            <span class="code">${esc(sec.name)}<span class="rng">${first === last ? `${first}강` : `${first}~${last}강`}${mins(sec)}</span></span>
+            <span class="meta">${secMeta(sec)}</span>
+            ${icon("chevronRight", { size: 18, color: expanded ? "#6B6B67" : "#B5B5B0", cls: "chev" })}
+          </button>
+          <div class="unit-eps" ${expanded ? "" : "hidden"}>${sec.lectures.map(([id, t]) => row(id, t, side)).join("")}</div>
+        </section>`;
+      }).join("")}`;
   }).join("");
   // 목록 안 누르기: 단원 펼치기/접기, 편 고르기 (onPicked: 고른 뒤 할 일)
   const onClick = (ev, onPicked) => {
@@ -450,8 +470,8 @@ function openEpisodeList(home, selId, expired) {
 
   const back = document.createElement("div");
   back.className = "drawer-back";
-  back.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="전체 편">
-    <div class="drawer-head"><h2>전체 편</h2>
+  back.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="전체 강의">
+    <div class="drawer-head"><h2>전체 강의</h2>
       <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button></div>
     <div class="drawer-sum">${esc(me.className || "컴활 필기")} · ${summary}</div>
     <div class="drawer-list">${list(false)}</div>
@@ -614,7 +634,7 @@ async function renderWatch(id, startN) {
     const shown = dragging ?? t;
     const sc = sceneAt(scenes, shown);
     const ls = localState();
-    el.t2.textContent = `${episode.unit} · ${episode.part}편 · 장면 ${pad2(sc.n)} / ${scenes.length}`;
+    el.t2.textContent = `${lecFull(episode.id) || episode.title} · 장면 ${pad2(sc.n)} / ${scenes.length}`;
     el.no.textContent = pad2(sc.n);
     el.tt.textContent = sc.title;
     el.top.innerHTML = segs(scenes, ls, sc.n);
@@ -861,7 +881,7 @@ async function renderWatch(id, startN) {
       if (!o?.total || disposed) return;
       const done = o.answered >= o.total;
       el.quiz.innerHTML = `<span class="wq-ic">${icon(o.ready ? "clipboardCheck" : "lock", { size: 16, color: "#C9C8C4" })}</span>
-        <span class="wq-t"><b>이 편 문제 ${o.total}개</b><span>${done ? `다 풀었어요 · ${o.firstCorrect} / ${o.total} 맞힘` : o.ready ? (o.answered ? `${o.answered} / ${o.total} 풀었어요` : "지금 풀 수 있어요") : "영상을 다 보면 바로 열려요"}</span></span>
+        <span class="wq-t"><b>이 강의 문제 ${o.total}개</b><span>${done ? `다 풀었어요 · ${o.firstCorrect} / ${o.total} 맞힘` : o.ready ? (o.answered ? `${o.answered} / ${o.total} 풀었어요` : "지금 풀 수 있어요") : "영상을 다 보면 바로 열려요"}</span></span>
         ${o.ready ? icon("chevronRight", { size: 16, color: "#9C9B97" }) : ""}`;
       if (o.ready) el.quiz.href = done ? `#/quiz/${episode.id}/result` : `#/quiz/${episode.id}`;
       else el.quiz.removeAttribute("href");
@@ -1045,7 +1065,7 @@ async function renderDone(id) {
       ? `<span class="tag new">${next.opensOn === today ? "새로 열림" : "열림"}</span>`
       : `<span class="tag gray">${next.opensOn ? `${monthDay(next.opensOn)} 열림` : "준비 중"}</span>`;
     nextCard = `<button class="link-card" data-next>
-      <span class="sq">${next.part}편</span>
+      <span class="sq">${lecLabel(next.id)}</span>
       <div class="body"><div>${tag}</div><div class="nm">${esc(next.title)}</div></div>
       ${icon("chevronRight", { color: "#A3A39F" })}</button>`;
   }
@@ -1053,8 +1073,8 @@ async function renderDone(id) {
   app.innerHTML = `<div class="screen done-screen">
     <header><button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button></header>
     <span class="done-check">${icon("check", { size: 36, width: 3, color: "#FFFFFF" })}</span>
-    <h1>${esc(episode.title)} 편을<br>끝까지 봤어요</h1>
-    <div class="unit">${esc(episode.unit)} · ${episode.part}편</div>
+    <h1>${esc(episode.title)} 강의를<br>끝까지 봤어요</h1>
+    <div class="unit">${lecFull(episode.id)}${LECTURE[episode.id] ? ` · ${esc(LECTURE[episode.id].section)}` : ""}</div>
     <section class="card stat">
       <div class="lbl">본 장면</div>
       <div class="big"><b>${doneCount(scenes, state)}</b><span>/ ${scenes.length}</span></div>
@@ -1071,8 +1091,8 @@ async function renderDone(id) {
       <div class="body"><div class="k">장면 ${last.n} · 한 장 요약</div><div class="t">${esc(last.title)}</div></div>
       ${icon("chevronRight", { color: "#A3A39F" })}</button>
     <div class="grow"></div>
-    <button class="btn-dark" data-quiz>이 편 문제 풀기${icon("arrowRight", { size: 18, color: "#F4F4F1" })}</button>
-    <button class="btn-plain" data-after>${next?.isOpen ? `${next.part}편 이어서 보기` : "강의실로"}</button>
+    <button class="btn-dark" data-quiz>이 강의 문제 풀기${icon("arrowRight", { size: 18, color: "#F4F4F1" })}</button>
+    <button class="btn-plain" data-after>${next?.isOpen ? `${lecLabel(next.id)} 이어서 보기` : "강의실로"}</button>
   </div>`;
 
   $("[data-close]").onclick = () => go(`#/ep/${id}`);
@@ -1115,7 +1135,7 @@ function bindTabbar(me) {
 // 세트 = 영상 1편 + 그 편 문제. 영상을 다 봐야(장면 90%) 문제가 열린다. 채점은 서버.
 const nl = (s) => esc(s).replace(/\n/g, "<br>");
 const setNo = (episodes, id) => episodes.findIndex((e) => e.id === id) + 1;
-const setLabel = (episodes, e) => `${esc(e.unit)} ${e.part}편`;
+const setLabel = (episodes, e) => lecFull(e.id) || esc(e.title);
 
 // 지금 붙잡을 편: 날짜별 반 = 오늘 열린 것(없으면 최근 2개) · 전부 열기 반 = 안 끝낸 편(영상+문제) 앞에서부터 2개
 function focusSets(open, me, ov, today) {
@@ -1138,7 +1158,7 @@ function paceText(me, episodes, today) {
   const left = episodes.filter((e) => e.isOpen && !e.state?.completedAt).length;
   if (!left) return "영상을 다 봤어요";
   const days = Math.max(1, weekdaysBetween(today, me.endDate) + 1);
-  return `하루 ${Math.ceil(left / days)}편이면 ${monthDay(me.endDate)}까지 다 봐요`;
+  return `하루 ${Math.ceil(left / days)}강씩 보면 ${monthDay(me.endDate)}까지 다 봐요`;
 }
 const CIRCLED = ["①", "②", "③", "④", "⑤"];
 
@@ -1211,7 +1231,7 @@ async function renderQuizHome() {
       <section class="home-title"><h1>${title}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</section>
       ${open.length ? `<section class="sets" aria-label="${title}">${todays.map(card).join("")}</section>`
         : `<div class="card empty-card">${expired ? "수강 기간이 지나 문제를 풀 수 없어요." : "아직 열린 영상이 없어요."}</div>`}
-      ${past.length ? `<section class="q-sec"><h2>${me.openAll ? "다른 편" : "지난 편"}</h2><div class="card list-card">${pastRows}</div></section>` : ""}
+      ${past.length ? `<section class="q-sec"><h2>${me.openAll ? "다른 강의" : "지난 강의"}</h2><div class="card list-card">${pastRows}</div></section>` : ""}
       <section class="q-sec"><h2>복습</h2><div class="card list-card">
         ${wrongN ? `<a class="row-link big" href="#/wrong">` : `<div class="row-link big off">`}
           <span class="ico warm">${icon("back10", { size: 18, color: "#C2410C" })}</span>
@@ -1240,9 +1260,9 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
       if (startId) { const k = list.findIndex((q) => q.id === startId); if (k > 0) list = [...list.slice(k), ...list.slice(0, k)]; }
     } else {
       const g = await api.quizGet(ep);
-      if (!g.ready) { toast(g.total ? "영상을 다 보면 문제가 열려요." : "이 편 문제는 준비 중이에요."); return go("#/quiz"); }
+      if (!g.ready) { toast(g.total ? "영상을 다 보면 문제가 열려요." : "이 강의 문제는 준비 중이에요."); return go("#/quiz"); }
       list = g.questions;
-      if (!list.length) { toast("이 편 문제는 준비 중이에요."); return go("#/quiz"); }
+      if (!list.length) { toast("이 강의 문제는 준비 중이에요."); return go("#/quiz"); }
     }
   } catch (e) { return renderError(e.message); }
 
@@ -1292,7 +1312,7 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
       <header class="q-head">
         <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button>
         <div class="mid"><div class="t1">${wrong ? "틀린 문제 다시 풀기" : setLabel(eps, e)}</div>
-          <div class="t2">${wrong ? `${esc(e.title)} · ${e.unit} ${e.part}편` : `${esc(e.title)} 문제`}</div></div>
+          <div class="t2">${wrong ? `${esc(e.title)} · ${lecFull(e.id)}` : `${esc(e.title)} 문제`}</div></div>
         <span class="cnt num">${i + 1}<span> / ${list.length}</span></span>
       </header>
       ${segsHtml()}
@@ -1404,7 +1424,7 @@ async function renderQuizResult(id) {
     </div>
     <div class="result-foot">
       ${wrongs.length ? `<button class="btn-dark sq" data-retry>${icon("back10", { size: 17, color: "#F4F4F1", width: 2.2 })}틀린 ${wrongs.length}문제 다시 풀기</button>` : ""}
-      ${next ? `<button class="btn-line" data-nextset>다음 편 ${esc(next.title)}</button>` : ""}
+      ${next ? `<button class="btn-line" data-nextset>다음 강의 ${esc(next.title)}</button>` : ""}
       <button class="btn-line" data-back>문제 풀이로 돌아가기</button>
     </div>
   </div>`;

@@ -2,7 +2,8 @@
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
 // 지키는 것: 수강생 이름은 이 화면(브라우저)에서만 쓰고 서버로 보내지 않는다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261207a";
+import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261207b";
+import { lecLabel } from "./curriculum.js?v=20261207b";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -102,14 +103,14 @@ export async function renderAdmin(ctx) {
       <thead><tr><th scope="col" style="width:100px">일차</th><th scope="col" style="width:230px">날짜</th><th scope="col">열리는 세트 (영상 + 문제)</th><th scope="col" style="width:104px">상태</th></tr></thead>
       <tbody>${rows.map((r) => `<tr class="${r.today ? "is-today" : ""}">
         <td class="b num">${r.dEnd ? `${r.d}~${r.dEnd}일차` : `${r.d}일차`}</td><td class="num">${md(r.date)}(${wd(r.date)})${r.dEnd ? ` ~ ${md(r.dateEnd)}(${wd(r.dateEnd)})` : ""}${r.today && !r.dEnd ? " · 오늘" : ""}</td>
-        <td><div class="set-chips">${r.sets.length ? r.sets.map((e) => `<span class="sc open"><b class="num">${e.no}</b>${esc(e.unit)} ${e.part}편 ${esc(e.title)}</span>`).join("")
+        <td><div class="set-chips">${r.sets.length ? r.sets.map((e) => `<span class="sc open"><b class="num">${e.no}</b>${lecLabel(e.id) || esc(e.unit)} ${esc(e.title)}</span>`).join("")
           : r.st === "복습" ? `<span class="sc">요약편 · 틀린 문제 · 모의고사</span>` : `<span class="sc empty">아직 등록 안 된 편</span>`}</div></td>
         <td><span class="st ${stCls[r.st]}">${r.st}</span></td></tr>`).join("")}</tbody></table></div>`
       : board && c.openAll && c.startDate ? `<div class="tbl-wrap"><table class="a-tbl">
       <thead><tr><th scope="col" style="width:76px">순서</th><th scope="col">편 (영상 + 문제)</th><th scope="col" style="width:150px">열리는 날</th><th scope="col" style="width:104px">상태</th></tr></thead>
       <tbody>${eps.map((e, k) => {
         const st = !e.opensOn ? "준비 중" : e.opensOn <= today ? "열림" : "예약";
-        return `<tr><td class="b num">${k + 1}</td><td><div class="set-chips"><span class="sc ${e.opensOn ? "open" : "empty"}">${esc(e.unit)} ${e.part}편 ${esc(e.title)}</span></div></td>
+        return `<tr><td class="b num">${k + 1}</td><td><div class="set-chips"><span class="sc ${e.opensOn ? "open" : "empty"}">${lecLabel(e.id) || esc(e.unit)} ${esc(e.title)}</span></div></td>
           <td class="num">${e.opensOn ? `${md(e.opensOn)}(${wd(e.opensOn)})` : "-"}</td><td><span class="st ${st === "열림" ? "ok" : ""}">${st}</span></td></tr>`;
       }).join("")}</tbody></table></div>`
       : "";
@@ -252,7 +253,7 @@ export async function renderAdmin(ctx) {
             ${!n ? `<div class="empty-a">이 반에는 아직 수강생이 없어요. <a href="#/admin/roster/${esc(c.id)}">명단 · 계정</a>에서 만들어 주세요.</div>`
               : !cols.length ? `<div class="empty-a">아직 열린 세트가 없어요. ${c.startDate ? `${full(c.startDate)}부터 열려요.` : "반 · 진도표에서 개강일을 넣어 주세요."}</div>`
               : `<div class="tbl-wrap"><table class="a-tbl grid">
-              <thead><tr><th scope="col" class="idc">아이디</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${c.openAll ? `${esc(e.unit)} ${e.part}편` : e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
+              <thead><tr><th scope="col" class="idc">아이디</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${c.openAll ? `${lecLabel(e.id) || esc(e.unit)}` : e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
               <tbody>${board.students.map((s) => `<tr class="${selected === s.userId ? "sel" : ""}">
                 <th scope="row" class="idc"><button class="id-btn num" data-u="${esc(s.userId)}" aria-pressed="${selected === s.userId}">${esc(s.loginId)}</button></th>
                 ${cols.map((e) => { const st = cellState(s, e); return `<td><div class="cell ${st.k}" ${st.title ? `title="${esc(st.title)}"` : ""}>${esc(st.t)}</div></td>`; }).join("")}

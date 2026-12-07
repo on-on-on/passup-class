@@ -16,7 +16,7 @@
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
-import { applyRanges } from "./progress.js?v=20261207a";
+import { applyRanges } from "./progress.js?v=20261207b";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -68,7 +68,7 @@ export async function createApi(cfg) {
 
 // ───────────── 연습 모드 ─────────────
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261207a");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261207b");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
