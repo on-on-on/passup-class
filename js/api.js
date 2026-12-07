@@ -8,7 +8,7 @@
 //   videoUrl(id)      → { url, expires } | null(연습 모드)
 //   ── 2단계: 문제 풀이 ──
 //   quizOverview()    → [{ episode, ready, total, answered, firstCorrect, wrongNow }] (열린 편만)
-//   quizGet(id)       → { ready, total, questions:[{ id, n, level, q, box, choices, sceneN, my }] }
+//   quizGet(id)       → { ready, total, questions:[{ id, n, level, q, box, img, imgUrl, choices, sceneN, my }] }
 //   quizWrong()       → 틀린 문제들 (마지막 답이 틀린 것)
 //   quizAnswer(qid, 보기번호) → 문제 한 줄 (my 에 정답·해설)
 //   ── 2단계: 관리자 (role = admin) ──
@@ -16,7 +16,7 @@
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
-import { applyRanges } from "./progress.js?v=20261206a";
+import { applyRanges } from "./progress.js?v=20261207a";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -68,7 +68,7 @@ export async function createApi(cfg) {
 
 // ───────────── 연습 모드 ─────────────
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261206a");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261207a");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -163,7 +163,7 @@ async function practiceApi() {
 
 function practiceRow(q, m) {
   return {
-    id: q.id, episode: q.episode, n: q.n, level: q.level, q: q.q, box: q.box || "", choices: q.choices, sceneN: q.scene,
+    id: q.id, episode: q.episode, n: q.n, level: q.level, q: q.q, box: q.box || "", imgUrl: q.imgUrl || "", choices: q.choices, sceneN: q.scene,
     my: m ? { last: m.last, lastCorrect: m.lastCorrect, firstCorrect: m.firstCorrect, tries: m.tries, answer: q.answer, explain: q.explain, tip: q.tip || "" } : null,
   };
 }
@@ -262,6 +262,16 @@ async function supabaseApi(cfg) {
   const toEmail = (id) => `${id.trim().toLowerCase()}@${cfg.LOGIN_EMAIL_DOMAIN}`;
   const fail = (error, msg) => { if (error) { console.error(error); throw new Error(msg); } };
   let roleCache = { id: null, role: "student" };
+
+  // 문제 그림(Storage thumbs/qimg/…)은 장면 썸네일처럼 서명 주소로 바꿔 둔다
+  async function signQuizImages(qs) {
+    const paths = [...new Set(qs.map((q) => q.img).filter(Boolean))];
+    if (!paths.length) return qs;
+    const { data } = await sb.storage.from("thumbs").createSignedUrls(paths, 3600);
+    const by = Object.fromEntries((data || []).map((x) => [x.path, x.signedUrl]));
+    qs.forEach((q) => { if (q.img) q.imgUrl = by[q.img] || ""; });
+    return qs;
+  }
   const rpc = async (fn, args, msg) => {
     const { data, error } = await sb.rpc(fn, args);
     if (error) { console.error(error); throw new Error(error.message && /[가-힣]/.test(error.message) ? error.message : msg); }
@@ -366,8 +376,14 @@ async function supabaseApi(cfg) {
 
     // ── 문제 풀이 ──
     quizOverview: () => rpc("quiz_overview", {}, "문제 정보를 불러오지 못했어요."),
-    quizGet: (id) => rpc("quiz_get", { ep: id }, "문제를 불러오지 못했어요."),
-    quizWrong: () => rpc("quiz_wrong", {}, "틀린 문제를 불러오지 못했어요."),
+    async quizGet(id) {
+      const g = await rpc("quiz_get", { ep: id }, "문제를 불러오지 못했어요.");
+      if (g?.questions) await signQuizImages(g.questions);
+      return g;
+    },
+    async quizWrong() {
+      return signQuizImages((await rpc("quiz_wrong", {}, "틀린 문제를 불러오지 못했어요.")) || []);
+    },
     quizAnswer: (qid, choice) => rpc("quiz_answer", { qid, choice }, "답을 저장하지 못했어요. 다시 눌러 주세요."),
 
     // ── 관리자 ──

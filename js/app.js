@@ -4,10 +4,10 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261206a";
-import { icon } from "./icons.js?v=20261206a";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261206a";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261206a";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261207a";
+import { icon } from "./icons.js?v=20261207a";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261207a";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261207a";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -65,8 +65,9 @@ function openSheet({ title, dark = false, body, onPick, host = app }) {
 
 // 장면 그림 칸: 썸네일 / 문제 장면은 '문제 N' 칸 (정답 노출 금지) / 썸네일 없으면 장면 번호
 function tile(sc, extra = "") {
-  if (sc.quiz) return `<div class="tile quiz ${extra}"><span class="ph">${esc(sc.title)}</span></div>`;
   if (sc.thumbUrl) return `<div class="tile ${extra}"><img src="${esc(sc.thumbUrl)}" alt="" loading="lazy"></div>`;
+  // 문제 장면인데 썸네일이 아직 없을 때만: '문제 3'처럼 짧게 (제목 전체는 아래 줄에 있음)
+  if (sc.quiz) return `<div class="tile quiz ${extra}"><span class="ph">${esc(String(sc.title || "문제").split(" · ")[0])}</span></div>`;
   return `<div class="tile ${extra}"><span class="ph">${pad2(sc.n)}</span></div>`;
 }
 
@@ -100,7 +101,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261206a");
+    const { renderAdmin } = await import("./admin.js?v=20261207a");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -1298,6 +1299,7 @@ async function renderQuiz({ ep = null, wrong = false, startId = null }) {
       <div class="q-body">
         ${q.level ? `<span class="lv">${esc(q.level)}</span>` : ""}
         <h1 class="q-text">${nl(q.q)}</h1>
+        ${q.imgUrl ? `<figure class="q-img"><img src="${esc(q.imgUrl)}" alt="문제 그림"></figure>` : ""}
         ${q.box ? `<div class="q-box">${nl(q.box)}</div>` : ""}
         <div class="choices" role="radiogroup" aria-label="보기">${choiceHtml}</div>
       </div>
