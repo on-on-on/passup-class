@@ -2,8 +2,8 @@
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
 // 지키는 것: 수강생 이름은 이 화면(브라우저)에서만 쓰고 서버로 보내지 않는다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261207b";
-import { lecLabel } from "./curriculum.js?v=20261207b";
+import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261209a";
+import { lecLabel } from "./curriculum.js?v=20261209a";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];

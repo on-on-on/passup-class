@@ -4,11 +4,11 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261207b";
-import { icon } from "./icons.js?v=20261207b";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261207b";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261207b";
-import { CURRICULUM, LECTURE, lecLabel, lecFull } from "./curriculum.js?v=20261207b";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261209a";
+import { icon } from "./icons.js?v=20261209a";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261209a";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261209a";
+import { CURRICULUM, LECTURE, lecLabel, lecFull } from "./curriculum.js?v=20261209a";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -102,7 +102,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261207b");
+    const { renderAdmin } = await import("./admin.js?v=20261209a");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -1221,7 +1221,7 @@ async function renderQuizHome() {
 
   const title = expired ? "수강 기간이 끝났어요" : !open.length ? "문제 풀이" : me.openAll ? "다음 풀 문제" : recent ? "풀 문제" : "오늘 풀 문제";
   const sub = expired ? "연장이 필요하면 담당 선생님께 말씀해 주세요."
-    : me.openAll ? paceText(me, episodes, today) : day > 0 ? `${day}일차` : "";
+    : me.openAll ? "" : day > 0 ? `${day}일차` : "";
 
   app.innerHTML = `<div class="screen quiz-home">
     ${topnav("quiz", me)}
