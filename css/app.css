@@ -847,3 +847,22 @@ kbd { font-family: inherit; }
 .ep-row.planned .s { color: #BDBDB8; }
 .dot.plan { background: transparent; border: 1.5px dashed #D3D3CE; width: 28px; height: 28px; }
 .chip.all { background: transparent; border: 1px solid #DCDCD6; color: var(--sub); }
+
+/* 진도 띠 — 폰·태블릿 홈 제목 아래 (누르면 전체 강의) */
+.prog { display: block; width: calc(100% - 40px); margin: 14px 20px 0; padding: 12px 14px 13px; border: 0; border-radius: 16px; background: #fff; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.prog-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prog-top .nm { font-size: 13px; font-weight: 750; letter-spacing: -0.2px; }
+.prog .ct, .drawer-sum .ct { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--sub); font-weight: 600; }
+.prog .ct b, .drawer-sum .ct b, .side-head b { color: var(--accent); font-weight: 800; }
+.prog-bar { margin-top: 10px; display: flex; gap: 7px; }
+.prog-bar .grp { display: flex; gap: 2px; min-width: 0; }
+.prog-bar i { flex: 1; height: 5px; border-radius: 3px; background: #E4E4DE; }
+.prog-bar i.done { background: var(--accent); }
+.prog-bar i.cur { background: #9CCFC9; }
+.prog-bar i.plan { background: #EFEFEA; }
+.drawer-sum .prog-bar { margin-top: 8px; }
+.side-prog { padding: 0 6px 8px; }
+.side-prog .prog-bar { margin-top: 2px; gap: 5px; }
+@media (min-width: 700px) { .home-grid > .prog { order: 2; width: 100%; margin: 14px 0 0; } }
+@media (min-width: 1024px) { .home-grid > .prog { display: none; } }
+@media (hover: hover) { .prog:hover { box-shadow: var(--shadow); } }
