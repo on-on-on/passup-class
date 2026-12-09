@@ -4,11 +4,11 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261209a";
-import { icon } from "./icons.js?v=20261209a";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261209a";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261209a";
-import { CURRICULUM, LECTURE, lecLabel, lecFull } from "./curriculum.js?v=20261209a";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261209b";
+import { icon } from "./icons.js?v=20261209b";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261209b";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261209b";
+import { CURRICULUM, LECTURE, lecLabel, lecFull } from "./curriculum.js?v=20261209b";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -102,7 +102,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261209a");
+    const { renderAdmin } = await import("./admin.js?v=20261209b");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -195,28 +195,22 @@ async function renderHome(selId) {
   ]);
 
   const today = kstToday();
-  const newToday = episodes.filter((e) => e.opensOn === today).length;
   const st = detail?.state;
   const completed = !!st?.completedAt;
 
   const h1 = expired ? "수강 기간이 끝났어요" : "내 강의실";
-  const subParts = [me.className || "컴활 필기"];
-  const pace = expired ? "" : paceText(me, episodes, today);
-  if (pace) subParts.push(pace);
-  else if (newToday && !expired && !me.openAll) subParts.push(`오늘 새로 열린 강의 ${newToday}개`);
-  let sub = esc(subParts.join(" · "));
+  // 제목 아래 글씨는 꼭 알아야 할 때만 (기간 끝 · 14일 이하 남음)
+  let sub = "";
   if (expired) sub = "연장이 필요하면 담당 선생님께 말씀해 주세요.";
-  else if (me.daysLeft !== null && me.daysLeft <= 14) sub += ` · <span class="left">${me.daysLeft}일 남음</span>`;
+  else if (me.daysLeft !== null && me.daysLeft <= 14) sub = `수강 기간 <span class="left">${me.daysLeft}일 남음</span>`;
 
-  // 칩: 지금 강 앞 1개 · 지금 · 뒤 2개 + 오늘 새로 열린 강 → 끝에 '전체 N강'
-  const selIdx = sel ? episodes.findIndex((e) => e.id === sel.id) : 0;
-  const near = episodes.filter((e, i) => (i >= selIdx - 1 && i <= selIdx + 2) || (!me.openAll && e.opensOn === today));
-  const lecTotal = Object.values(LECTURE).filter((l) => l.subject === 1).length;
-  const chips = near.map((e) => {
-    const locked = expired || !e.isOpen;
-    return `<button class="chip ${sel && e.id === sel.id ? "on" : ""}" data-ep="${esc(e.id)}" ${locked ? 'data-locked="1"' : ""}>
-      ${locked ? icon("lock", { size: 13, width: 2.4, color: "#8A8A86" }) : ""}${lecLabel(e.id)} ${esc(e.title)}</button>`;
-  }).join("") + `<button class="chip all" data-chip-all>전체 ${lecTotal}강${icon("chevronRight", { size: 14, color: "#6B6B67" })}</button>`;
+  // 진도 띠: 1과목 중 몇 강 봤는지 · 누르면 전체 강의 목록 (폰·태블릿)
+  const pr = progParts(episodes, sel?.id);
+  const strip = `<button class="prog" data-prog aria-label="전체 강의 목록 열기">
+      <span class="prog-top"><span class="nm">${esc(pr.name)}</span>
+        <span class="ct"><b>${pr.done}</b> / ${pr.total}강 다 봤어요${icon("chevronRight", { size: 16, color: "#6B6B67" })}</span></span>
+      ${pr.bar}
+    </button>`;
 
   let main = "";
   if (detail) {
@@ -264,11 +258,12 @@ async function renderHome(selId) {
     <div class="home-body">
       <div class="home-grid">
         <aside class="ep-side" aria-label="전체 강의">
-          <div class="side-head"><h2>전체 강의</h2><span>${side.summary}</span></div>
+          <div class="side-head"><h2>전체 강의</h2><span><b>${pr.done}</b> / ${pr.total}강</span></div>
+          <div class="side-prog">${pr.bar}</div>
           <div class="side-list">${side.list(true)}</div>
         </aside>
-        <section class="home-title"><h1>${h1}</h1><div class="sub">${sub}</div></section>
-        <nav class="chips" aria-label="강의 고르기">${chips}</nav>
+        <section class="home-title"><h1>${h1}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</section>
+        ${strip}
         ${main}
         ${wide && !expired ? todaySide(home, ov) : ""}
       </div>
@@ -277,13 +272,8 @@ async function renderHome(selId) {
   </div>`;
   app.querySelector(".ep-side")?.addEventListener("click", (ev) => side.onClick(ev));
 
-  app.querySelectorAll(".chips [data-ep]").forEach((b) => (b.onclick = () => {
-    const e = episodes.find((x) => x.id === b.dataset.ep);
-    if (b.dataset.locked) return toast(expired ? "수강 기간이 끝났어요." : e.opensOn ? `${monthDay(e.opensOn)}에 열려요.` : "준비 중인 영상이에요.");
-    go(`#/ep/${e.id}`);
-  }));
+  $("[data-prog]").onclick = () => openEpisodeList(home, sel?.id, expired);
   $("[data-list]").onclick = () => openEpisodeList(home, sel?.id, expired);
-  const ca = $("[data-chip-all]"); if (ca) ca.onclick = () => openEpisodeList(home, sel?.id, expired);
   bindTabbar(me);
 
   if (detail) {
@@ -380,6 +370,18 @@ function epSub(e, locked) {
   return `장면 ${e.doneCount} / ${e.sceneCount}`;
 }
 
+// 1과목 진도: 몇 강 다 봤는지 + 섹션별로 묶은 막대 (다 봄 · 지금 · 열림 · 준비 중)
+function progParts(episodes, selId) {
+  const subj = CURRICULUM[0];
+  const byId = Object.fromEntries(episodes.map((e) => [e.id, e]));
+  const ids = subj.sections.flatMap((sec) => sec.lectures.map(([id]) => id));
+  const bar = `<span class="prog-bar" aria-hidden="true">${subj.sections.map((sec) => `<span class="grp" style="flex:${sec.lectures.length}">${sec.lectures.map(([id]) => {
+    const e = byId[id];
+    return `<i class="${!e ? "plan" : e.state?.completedAt ? "done" : id === selId ? "cur" : ""}"></i>`;
+  }).join("")}</span>`).join("")}</span>`;
+  return { name: `${subj.no}과목 ${subj.name}`, total: ids.length, done: ids.filter((id) => byId[id]?.state?.completedAt).length, bar };
+}
+
 function epListParts(home, selId, expired) {
   const { episodes } = home;
   const today = kstToday();
@@ -466,14 +468,15 @@ function epListParts(home, selId, expired) {
 
 function openEpisodeList(home, selId, expired) {
   const { me } = home;
-  const { summary, list, onClick } = epListParts(home, selId, expired);
+  const { list, onClick } = epListParts(home, selId, expired);
+  const pr = progParts(home.episodes, selId);
 
   const back = document.createElement("div");
   back.className = "drawer-back";
   back.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="전체 강의">
     <div class="drawer-head"><h2>전체 강의</h2>
       <button class="icon-btn" data-close aria-label="닫기">${icon("x", { size: 22, color: "#121212" })}</button></div>
-    <div class="drawer-sum">${esc(me.className || "컴활 필기")} · ${summary}</div>
+    <div class="drawer-sum">${expired ? "수강 기간이 끝났어요" : `<span class="ct"><b>${pr.done}</b> / ${pr.total}강 다 봤어요</span>${pr.bar}`}</div>
     <div class="drawer-list">${list(false)}</div>
   </aside>`;
 
@@ -1153,13 +1156,6 @@ function focusSets(open, me, ov, today) {
 }
 
 // 전부 열기 반: 종강일까지 하루 몇 편 보면 되는지 (평일 기준)
-function paceText(me, episodes, today) {
-  if (!me.openAll || !me.endDate || today > me.endDate) return "";
-  const left = episodes.filter((e) => e.isOpen && !e.state?.completedAt).length;
-  if (!left) return "영상을 다 봤어요";
-  const days = Math.max(1, weekdaysBetween(today, me.endDate) + 1);
-  return `하루 ${Math.ceil(left / days)}강씩 보면 ${monthDay(me.endDate)}까지 다 봐요`;
-}
 const CIRCLED = ["①", "②", "③", "④", "⑤"];
 
 function miniSegs(done, total) {
