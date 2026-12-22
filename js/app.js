@@ -4,11 +4,11 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261209b";
-import { icon } from "./icons.js?v=20261209b";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261209b";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261209b";
-import { CURRICULUM, LECTURE, lecLabel, lecFull } from "./curriculum.js?v=20261209b";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261222a";
+import { icon } from "./icons.js?v=20261222a";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261222a";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261222a";
+import { CURRICULUM, LECTURE, lecLabel, lecFull, isReview } from "./curriculum.js?v=20261222a";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -102,7 +102,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261209b");
+    const { renderAdmin } = await import("./admin.js?v=20261222a");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -370,9 +370,9 @@ function epSub(e, locked) {
   return `장면 ${e.doneCount} / ${e.sceneCount}`;
 }
 
-// 1과목 진도: 몇 강 다 봤는지 + 섹션별로 묶은 막대 (다 봄 · 지금 · 열림 · 준비 중)
+// 보고 있는 과목 진도: 몇 강 다 봤는지 + 섹션별로 묶은 막대 (다 봄 · 지금 · 열림 · 준비 중)
 function progParts(episodes, selId) {
-  const subj = CURRICULUM[0];
+  const subj = CURRICULUM.find((s) => s.no === LECTURE[selId]?.subject) || CURRICULUM[0];
   const byId = Object.fromEntries(episodes.map((e) => [e.id, e]));
   const ids = subj.sections.flatMap((sec) => sec.lectures.map(([id]) => id));
   const bar = `<span class="prog-bar" aria-hidden="true">${subj.sections.map((sec) => `<span class="grp" style="flex:${sec.lectures.length}">${sec.lectures.map(([id]) => {
@@ -1094,13 +1094,14 @@ async function renderDone(id) {
       <div class="body"><div class="k">장면 ${last.n} · 한 장 요약</div><div class="t">${esc(last.title)}</div></div>
       ${icon("chevronRight", { color: "#A3A39F" })}</button>
     <div class="grow"></div>
-    <button class="btn-dark" data-quiz>이 강의 문제 풀기${icon("arrowRight", { size: 18, color: "#F4F4F1" })}</button>
+    ${isReview(id) ? "" : `<button class="btn-dark" data-quiz>이 강의 문제 풀기${icon("arrowRight", { size: 18, color: "#F4F4F1" })}</button>`}
     <button class="btn-plain" data-after>${next?.isOpen ? `${lecLabel(next.id)} 이어서 보기` : "강의실로"}</button>
   </div>`;
 
   $("[data-close]").onclick = () => go(`#/ep/${id}`);
   $("[data-summary]").onclick = () => go(`#/watch/${id}/${last.n}`);
-  $("[data-quiz]").onclick = () => go(`#/quiz/${id}`);
+  const qb = $("[data-quiz]");
+  if (qb) qb.onclick = () => go(`#/quiz/${id}`);
   $("[data-after]").onclick = () => go(next?.isOpen ? `#/watch/${next.id}` : `#/ep/${id}`);
   const nb = $("[data-next]");
   if (nb) nb.onclick = () => {
@@ -1189,7 +1190,7 @@ async function renderQuizHome() {
       ? `<div class="k">영상</div><div class="v">다 봤어요</div>`
       : `<div class="k">영상</div><div class="v num">${e.doneCount}<span> / ${e.sceneCount || "-"} 장면</span></div>${e.sceneCount ? miniSegs(e.doneCount, e.sceneCount) : ""}`;
     let quiz;
-    if (!o.total) quiz = `<div class="k">문제</div><div class="v sm">준비 중이에요</div>`;
+    if (!o.total) quiz = `<div class="k">문제</div><div class="v sm">${isReview(e.id) ? "없음 · 요약 강의" : "준비 중이에요"}</div>`;
     else if (!o.ready) quiz = `<div class="k">${icon("lock", { size: 11, width: 2.6, color: "#6B6B67" })}문제 ${o.total}개</div><div class="v sm">영상을 다 보면 열려요</div>`;
     else if (qDone) quiz = `<div class="k">문제</div><div class="v num">${o.firstCorrect}<span> / ${o.total} 맞힘</span></div>`;
     else quiz = `<div class="k">문제</div><div class="v num">${o.answered}<span> / ${o.total} 풀었어요</span></div>`;
@@ -1209,7 +1210,7 @@ async function renderQuizHome() {
     const vDone = !!e.state?.completedAt;
     const qDone = o.total > 0 && o.answered >= o.total;
     const right = qDone ? `<b class="num">${o.firstCorrect}</b><span class="num"> / ${o.total}</span>`
-      : !vDone ? `<span>영상 보기 전</span>` : o.total ? `<span>${o.answered} / ${o.total} 풀었어요</span>` : `<span>문제 준비 중</span>`;
+      : !vDone ? `<span>영상 보기 전</span>` : o.total ? `<span>${o.answered} / ${o.total} 풀었어요</span>` : `<span>${isReview(e.id) ? "문제 없음" : "문제 준비 중"}</span>`;
     const href = !vDone ? `#/watch/${e.id}` : qDone ? `#/quiz/${e.id}/result` : o.total ? `#/quiz/${e.id}` : `#/ep/${e.id}`;
     return `<a class="row-link" href="${esc(href)}"><span class="nm"><span class="s">${setLabel(episodes, e)}</span>${esc(e.title)}</span>
       <span class="rt">${right}</span>${icon("chevronRight", { size: 16, color: "#8A8A86" })}</a>`;

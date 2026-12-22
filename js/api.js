@@ -16,7 +16,7 @@
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
-import { applyRanges } from "./progress.js?v=20261209b";
+import { applyRanges } from "./progress.js?v=20261222a";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -68,7 +68,7 @@ export async function createApi(cfg) {
 
 // ───────────── 연습 모드 ─────────────
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261209b");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261222a");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -299,14 +299,24 @@ async function supabaseApi(cfg) {
     async signOut() { roleCache = { id: null, role: "student" }; await sb.auth.signOut(); },
 
     async loadHome() {
+      // 한 번에 1,000줄까지만 오므로 끝까지 나눠 받는다 (편이 늘면 장면이 1,000개를 넘음)
+      const all = async (make) => {
+        const rows = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await make().range(from, from + 999);
+          if (error) return { data: null, error };
+          rows.push(...data);
+          if (data.length < 1000) return { data: rows, error: null };
+        }
+      };
       const { data: sess } = await sb.auth.getSession();
       const uid = sess.session?.user?.id;
       const [prof, sched, prog, scs, dones, mine] = await Promise.all([
         sb.from("profiles").select("login_id, access_until, classes(name, start_date, end_date, open_all)").eq("user_id", uid).maybeSingle(),
         sb.from("class_episodes").select("opens_on, episodes(id, unit, part, title, duration, sort, cbt_url)"),
         sb.from("episode_progress").select("episode_id, resume_at, max_reached, completed_at, last_watched_at"),
-        sb.from("scenes").select("episode_id").limit(5000),
-        sb.from("scene_progress").select("episode_id").eq("done", true).limit(5000),
+        all(() => sb.from("scenes").select("episode_id").order("episode_id").order("n")),
+        all(() => sb.from("scene_progress").select("episode_id").eq("done", true).order("episode_id").order("n")),
         sb.from("student_episodes").select("episode_id, opens_on"),
       ]);
       fail(prof.error || sched.error || prog.error || scs.error || dones.error, "정보를 불러오지 못했어요.");
