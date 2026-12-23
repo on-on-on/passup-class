@@ -557,13 +557,19 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
 .lg.delay { background: #FFF4CC; }
 .a-tbl.grid { min-width: 0; width: auto; font-size: 13px; }
 .a-tbl.grid td { width: 96px; }
-.a-tbl.grid .idc { width: 104px; }
+/* 아이디 칸: 줄바꿈 없이, 옆으로 밀어도 왼쪽에 남음 */
+.a-tbl.grid .idc { width: 104px; min-width: 104px; white-space: nowrap; position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #EDEDE8; }
+.a-tbl.grid tbody .idc { border-bottom: 1px solid #F1F1EC; }
+.a-tbl.grid thead .idc { background: #FAFAF8; }
 .a-tbl.grid .cc { text-align: center; min-width: 88px; }
 .a-tbl.grid .cc small { display: block; font-size: 11px; font-weight: 600; color: var(--sub); }
 .a-tbl.grid td { padding: 5px 4px; }
 .a-tbl.grid tr.sel td, .a-tbl.grid tr.sel th { background: #F2F8F7; }
-.id-btn { height: 36px; border: 0; background: transparent; padding: 0 6px; margin-left: -6px; border-radius: 8px; font-family: inherit; font-size: 13px; font-weight: 750; color: var(--ink); cursor: pointer; }
+.id-btn { min-height: 44px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px; line-height: 1.3; white-space: nowrap; border: 0; background: transparent; padding: 0 6px; margin-left: -6px; border-radius: 8px; font-family: inherit; font-size: 13px; font-weight: 750; color: var(--ink); cursor: pointer; }
 .id-btn:hover, .id-btn[aria-pressed="true"] { background: var(--accent-soft); color: #0B5E58; }
+.id-btn b { font-weight: 750; }
+.id-btn span { font-size: 12px; font-weight: 650; color: #3A3A37; }
+.id-btn .no-nm { color: var(--mute); font-weight: 600; }
 .cell { height: 32px; box-sizing: border-box; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; white-space: nowrap; padding: 0 4px; }
 .cell.done { background: var(--accent); color: #fff; font-size: 13px; font-weight: 800; }
 .cell.quiz { background: var(--accent-soft); border: 1px solid #9CCFC8; color: #0B5E58; font-weight: 750; }
@@ -574,6 +580,12 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
 .empty-a a { color: var(--accent); font-weight: 700; }
 .stu .k { font-size: 12px; font-weight: 700; color: var(--sub); }
 .stu .who { margin-top: 2px; font-size: 22px; font-weight: 850; letter-spacing: -0.5px; }
+.stu .who span { margin-left: 8px; font-size: 17px; font-weight: 700; letter-spacing: 0; color: #3A3A37; }
+.nm-form { margin-top: 12px; }
+.nm-form label { font-size: 12px; font-weight: 700; color: var(--sub); }
+.nm-form > div { margin-top: 6px; display: flex; gap: 8px; }
+.nm-form input { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #DEDED8; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; color: var(--ink); }
+.nm-form .a-btn { flex: none; }
 .stu dl { margin: 14px 0 0; font-size: 14px; }
 .stu dl > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 38px; border-top: 1px solid #EDEDE8; }
 .stu dt { color: var(--sub); }
