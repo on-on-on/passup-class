@@ -17,7 +17,7 @@
 //   adminSetNames({ 아이디: "김*수" }) — 가운데를 가린 이름만
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
-import { applyRanges } from "./progress.js?v=20261223d";
+import { applyRanges } from "./progress.js?v=20261223e";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -77,7 +77,7 @@ export function maskName(name) {
 }
 
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261223d");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261223e");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };

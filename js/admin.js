@@ -2,8 +2,8 @@
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
 // 지키는 것: 수강생 이름은 브라우저에서 가운데를 *로 가린 것(김*수)만 서버로 보낸다. 온전한 이름은 안내문 인쇄에만 쓴다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223d";
-import { lecLabel } from "./curriculum.js?v=20261223d";
+import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223e";
+import { lecLabel } from "./curriculum.js?v=20261223e";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -453,15 +453,16 @@ export async function renderAdmin(ctx) {
       const host = document.createElement("div");
       host.id = "print-slips";
       const site = location.host || "class.oncoding.co.kr";
-      const ymd = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${y}년 ${m}월 ${dd}일`; };
+      const ymd = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${y}. ${m}. ${dd}.`; };
       const period = `${ymd(madeOn)} ~ ${ymd(addDays(madeOn, ACCESS_DAYS - 1))}`;
       host.innerHTML = list.map((r) => `<div class="slip">
         <div class="top"><img src="assets/logo.png" alt="PASS UP"><span>${esc(r.name)} 님</span></div>
-        <div class="addr"><div><div class="ttl">컴퓨터활용능력 필기 인강</div>
-          <div class="k">강의실 주소</div><div class="url">${esc(site)}</div></div>${SITE_QR}</div>
-        <div class="two"><div><div class="k">아이디</div><div class="v">${esc(r.loginId)}</div></div>
-          <div><div class="k">비밀번호</div><div class="v mono">${esc(r.password)}</div></div></div>
-        <div class="k">볼 수 있는 기간</div><div class="per">${period}</div>
+        <div class="addr"><div><div class="ttl">컴퓨터활용능력 필기 인강</div><div class="url">${esc(site)}</div>
+          <div class="two"><div><div class="k">아이디</div><div class="v">${esc(r.loginId)}</div></div>
+            <div><div class="k">비밀번호</div><div class="v mono">${esc(r.password)}</div></div></div></div>${SITE_QR}</div>
+        <div class="per"><span class="k">볼 수 있는 기간</span>${period}</div>
+        <div class="addr cbt"><div><div class="ttl">컴퓨터활용능력 필기 CBT</div><div class="url">${CBT_SITE}</div>
+          <div class="k">입장코드</div><div class="v">${CBT_CODE}</div></div>${CBT_QR}</div>
         <div class="foot">영상에 아이디가 표시돼요. 녹화·공유는 하지 말아 주세요. 비밀번호를 잊으면 담당 선생님께 말씀해 주세요.</div>
       </div>`).join("");
       document.body.appendChild(host);
@@ -473,6 +474,11 @@ export async function renderAdmin(ctx) {
 
 // 수강 기간(일). DB 기본값(supabase/access_32days_1223.sql)과 같아야 함
 const ACCESS_DAYS = 32;
+// 안내문의 CBT 칸. 입장코드는 passup-com/config.js 의 accessCode 와 같아야 함 — 바꾸면 CBT_CODE 와 CBT_QR 을 같이 바꾸기
+const CBT_SITE = "com.oncoding.co.kr";
+const CBT_CODE = "203101";
+// QR = https://com.oncoding.co.kr/?code=203101 (찍으면 코드 입력 없이 바로 입장)
+const CBT_QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" class="qr"><path stroke="#000" d="M0 0.5h7M11 0.5h2M15 0.5h5M22 0.5h7M0 1.5h1M6 1.5h1M9 1.5h4M15 1.5h1M18 1.5h1M20 1.5h1M22 1.5h1M28 1.5h1M0 2.5h1M2 2.5h3M6 2.5h1M10 2.5h3M14 2.5h4M19 2.5h1M22 2.5h1M24 2.5h3M28 2.5h1M0 3.5h1M2 3.5h3M6 3.5h1M10 3.5h1M12 3.5h1M15 3.5h2M19 3.5h1M22 3.5h1M24 3.5h3M28 3.5h1M0 4.5h1M2 4.5h3M6 4.5h1M9 4.5h1M13 4.5h1M15 4.5h1M17 4.5h2M22 4.5h1M24 4.5h3M28 4.5h1M0 5.5h1M6 5.5h1M8 5.5h2M13 5.5h3M17 5.5h4M22 5.5h1M28 5.5h1M0 6.5h7M8 6.5h1M10 6.5h1M12 6.5h1M14 6.5h1M16 6.5h1M18 6.5h1M20 6.5h1M22 6.5h7M10 7.5h1M12 7.5h1M15 7.5h3M19 7.5h2M0 8.5h1M3 8.5h1M5 8.5h2M8 8.5h1M10 8.5h1M12 8.5h2M19 8.5h1M21 8.5h1M23 8.5h1M1 9.5h1M4 9.5h1M7 9.5h5M13 9.5h2M21 9.5h2M25 9.5h1M28 9.5h1M1 10.5h2M5 10.5h3M9 10.5h6M17 10.5h3M21 10.5h2M25 10.5h3M2 11.5h1M8 11.5h2M11 11.5h1M13 11.5h1M18 11.5h1M22 11.5h3M26 11.5h2M1 12.5h1M4 12.5h1M6 12.5h2M9 12.5h2M14 12.5h1M17 12.5h1M20 12.5h3M25 12.5h1M27 12.5h2M0 13.5h4M9 13.5h1M11 13.5h2M16 13.5h6M23 13.5h1M0 14.5h2M4 14.5h3M8 14.5h2M11 14.5h1M18 14.5h1M21 14.5h1M24 14.5h5M0 15.5h3M4 15.5h1M7 15.5h1M9 15.5h5M15 15.5h3M20 15.5h3M24 15.5h2M27 15.5h1M2 16.5h1M6 16.5h4M11 16.5h1M13 16.5h6M20 16.5h2M27 16.5h1M3 17.5h1M5 17.5h1M7 17.5h1M9 17.5h2M12 17.5h1M14 17.5h1M17 17.5h1M21 17.5h3M25 17.5h1M28 17.5h1M0 18.5h1M2 18.5h2M5 18.5h2M11 18.5h3M17 18.5h1M22 18.5h2M27 18.5h2M5 19.5h1M13 19.5h1M15 19.5h1M17 19.5h2M24 19.5h1M27 19.5h2M0 20.5h1M2 20.5h2M6 20.5h1M8 20.5h2M11 20.5h2M14 20.5h1M16 20.5h1M18 20.5h7M26 20.5h1M8 21.5h1M10 21.5h2M13 21.5h1M16 21.5h1M18 21.5h3M24 21.5h1M26 21.5h3M0 22.5h7M11 22.5h4M17 22.5h1M20 22.5h1M22 22.5h1M24 22.5h1M27 22.5h1M0 23.5h1M6 23.5h1M8 23.5h1M10 23.5h1M13 23.5h1M15 23.5h2M18 23.5h1M20 23.5h1M24 23.5h3M28 23.5h1M0 24.5h1M2 24.5h3M6 24.5h1M9 24.5h2M14 24.5h1M16 24.5h2M20 24.5h5M27 24.5h2M0 25.5h1M2 25.5h3M6 25.5h1M8 25.5h2M13 25.5h2M17 25.5h1M22 25.5h6M0 26.5h1M2 26.5h3M6 26.5h1M13 26.5h2M18 26.5h2M24 26.5h3M28 26.5h1M0 27.5h1M6 27.5h1M9 27.5h2M16 27.5h5M22 27.5h1M24 27.5h1M27 27.5h1M0 28.5h7M8 28.5h2M11 28.5h1M14 28.5h2M17 28.5h1M20 28.5h3M24 28.5h2M27 28.5h1"/></svg>`;
 // 안내문 QR = https://class.oncoding.co.kr (인쇄 때 늦게 뜨지 않게 그림을 직접 넣음)
 const SITE_QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" class="qr"><path stroke="#000" d="M0 0.5h7m3 0h5m7 0h7m-29 1h1m5 0h1m3 0h2m3 0h2m1 0h2m2 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h2m3 0h3m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m3 0h2m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h1m7 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h1m1 0h2m2 0h7m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-18 1h1m1 0h2m2 0h1m2 0h1m-20 1h1m2 0h1m1 0h1m1 0h1m2 0h1m1 0h3m2 0h1m1 0h2m1 0h2m1 0h1m-27 1h2m1 0h3m2 0h3m4 0h2m1 0h1m3 0h1m1 0h1m2 0h2m-28 1h2m2 0h3m2 0h7m4 0h1m2 0h3m1 0h1m-29 1h1m1 0h2m7 0h1m5 0h5m3 0h1m1 0h2m-25 1h6m1 0h1m4 0h2m2 0h1m2 0h1m1 0h1m2 0h1m-26 1h2m2 0h3m2 0h1m9 0h1m1 0h1m1 0h1m1 0h1m-29 1h1m2 0h2m1 0h1m1 0h2m1 0h1m1 0h1m2 0h2m2 0h1m3 0h1m3 0h1m-29 1h1m1 0h3m2 0h1m3 0h2m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m1 0h1m-26 1h1m3 0h1m1 0h6m2 0h2m2 0h4m-22 1h2m1 0h1m4 0h2m2 0h2m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1m1 0h1m-23 1h1m2 0h3m4 0h1m3 0h1m2 0h2m3 0h1m-27 1h1m2 0h1m1 0h2m2 0h1m1 0h1m3 0h4m3 0h2m1 0h2m-29 1h2m1 0h6m1 0h4m1 0h1m1 0h2m1 0h6m1 0h2m-21 1h1m1 0h1m3 0h7m3 0h1m1 0h1m1 0h1m-29 1h7m3 0h2m1 0h3m2 0h3m1 0h1m1 0h1m3 0h1m-29 1h1m5 0h1m2 0h3m2 0h1m4 0h2m3 0h2m1 0h1m-28 1h1m1 0h3m1 0h1m1 0h3m1 0h5m2 0h6m2 0h2m-29 1h1m1 0h3m1 0h1m3 0h1m3 0h1m2 0h2m4 0h1m1 0h1m1 0h1m-28 1h1m1 0h3m1 0h1m2 0h4m1 0h2m2 0h4m3 0h1m1 0h2m-29 1h1m5 0h1m1 0h1m2 0h2m2 0h3m2 0h4m1 0h1m1 0h2m-29 1h7m3 0h4m3 0h1m2 0h3m1 0h2m1 0h1"/></svg>`;
 
