@@ -2,8 +2,8 @@
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
 // 지키는 것: 수강생 이름은 이 화면(브라우저)에서만 쓰고 서버로 보내지 않는다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223a";
-import { lecLabel } from "./curriculum.js?v=20261223a";
+import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223b";
+import { lecLabel } from "./curriculum.js?v=20261223b";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -169,7 +169,7 @@ export async function renderAdmin(ctx) {
           <section class="a-card pad">
             <h2>수강 기간</h2>
             <div class="kv"><span>필기 끝나는 날</span><b class="num">${full(c.endDate)}</b></div>
-            <div class="kv"><span>영상 볼 수 있는 날</span><b class="num">계정 만든 날부터 32일</b></div>
+            <div class="kv"><span>영상 볼 수 있는 날</span><b class="num">계정 만든 날부터 ${ACCESS_DAYS}일</b></div>
           </section>
         </aside>`}
       </div>`);
@@ -337,6 +337,7 @@ export async function renderAdmin(ctx) {
     const c = board.class;
     let names = [];       // 이 화면(브라우저)에서만
     let made = null;      // [{ name, loginId, password }]
+    let madeOn = "";      // 계정 만든 날 (안내문의 볼 수 있는 기간)
     let fileName = "";
     const used = board.students.map((s) => Number(String(s.loginId).split("-")[1]) || 0);
     const startSeq = (used.length ? Math.max(...used) : 0) + 1;
@@ -415,6 +416,7 @@ export async function renderAdmin(ctx) {
         mk.disabled = true; mk.textContent = "만드는 중…";
         try {
           const acc = await api.adminCreateAccounts(c.id, names.length);
+          madeOn = kstToday();
           made = acc.map((a, k) => ({ name: names[k] || "", loginId: a.loginId, password: a.password }));
           toast(`계정 ${made.length}개를 만들었어요.`);
           draw();
@@ -429,11 +431,15 @@ export async function renderAdmin(ctx) {
       const host = document.createElement("div");
       host.id = "print-slips";
       const site = location.host || "class.oncoding.co.kr";
+      const ymd = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${y}년 ${m}월 ${dd}일`; };
+      const period = `${ymd(madeOn)} ~ ${ymd(addDays(madeOn, ACCESS_DAYS - 1))}`;
       host.innerHTML = list.map((r) => `<div class="slip">
         <div class="top"><img src="assets/logo.png" alt="PASS UP"><span>${esc(r.name)} 님</span></div>
-        <div class="k">강의실 주소</div><div class="url">${esc(site)}</div>
+        <div class="addr"><div><div class="ttl">컴퓨터활용능력 필기 인강</div>
+          <div class="k">강의실 주소</div><div class="url">${esc(site)}</div></div>${SITE_QR}</div>
         <div class="two"><div><div class="k">아이디</div><div class="v">${esc(r.loginId)}</div></div>
           <div><div class="k">비밀번호</div><div class="v mono">${esc(r.password)}</div></div></div>
+        <div class="k">볼 수 있는 기간</div><div class="per">${period}</div>
         <div class="foot">영상에 아이디가 표시돼요. 녹화·공유는 하지 말아 주세요. 비밀번호를 잊으면 담당 선생님께 말씀해 주세요.</div>
       </div>`).join("");
       document.body.appendChild(host);
@@ -442,6 +448,11 @@ export async function renderAdmin(ctx) {
     draw();
   }
 }
+
+// 수강 기간(일). DB 기본값(supabase/access_32days_1223.sql)과 같아야 함
+const ACCESS_DAYS = 32;
+// 안내문 QR = https://class.oncoding.co.kr (인쇄 때 늦게 뜨지 않게 그림을 직접 넣음)
+const SITE_QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" class="qr"><path stroke="#000" d="M0 0.5h7m3 0h5m7 0h7m-29 1h1m5 0h1m3 0h2m3 0h2m1 0h2m2 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h2m3 0h3m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m3 0h2m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h1m7 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h1m1 0h2m2 0h7m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-18 1h1m1 0h2m2 0h1m2 0h1m-20 1h1m2 0h1m1 0h1m1 0h1m2 0h1m1 0h3m2 0h1m1 0h2m1 0h2m1 0h1m-27 1h2m1 0h3m2 0h3m4 0h2m1 0h1m3 0h1m1 0h1m2 0h2m-28 1h2m2 0h3m2 0h7m4 0h1m2 0h3m1 0h1m-29 1h1m1 0h2m7 0h1m5 0h5m3 0h1m1 0h2m-25 1h6m1 0h1m4 0h2m2 0h1m2 0h1m1 0h1m2 0h1m-26 1h2m2 0h3m2 0h1m9 0h1m1 0h1m1 0h1m1 0h1m-29 1h1m2 0h2m1 0h1m1 0h2m1 0h1m1 0h1m2 0h2m2 0h1m3 0h1m3 0h1m-29 1h1m1 0h3m2 0h1m3 0h2m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m1 0h1m-26 1h1m3 0h1m1 0h6m2 0h2m2 0h4m-22 1h2m1 0h1m4 0h2m2 0h2m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1m1 0h1m-23 1h1m2 0h3m4 0h1m3 0h1m2 0h2m3 0h1m-27 1h1m2 0h1m1 0h2m2 0h1m1 0h1m3 0h4m3 0h2m1 0h2m-29 1h2m1 0h6m1 0h4m1 0h1m1 0h2m1 0h6m1 0h2m-21 1h1m1 0h1m3 0h7m3 0h1m1 0h1m1 0h1m-29 1h7m3 0h2m1 0h3m2 0h3m1 0h1m1 0h1m3 0h1m-29 1h1m5 0h1m2 0h3m2 0h1m4 0h2m3 0h2m1 0h1m-28 1h1m1 0h3m1 0h1m1 0h3m1 0h5m2 0h6m2 0h2m-29 1h1m1 0h3m1 0h1m3 0h1m3 0h1m2 0h2m4 0h1m1 0h1m1 0h1m-28 1h1m1 0h3m1 0h1m2 0h4m1 0h2m2 0h4m3 0h1m1 0h2m-29 1h1m5 0h1m1 0h1m2 0h2m2 0h3m2 0h4m1 0h1m1 0h2m-29 1h7m3 0h4m3 0h1m2 0h3m1 0h2m1 0h1"/></svg>`;
 
 // 엑셀·CSV·텍스트에서 이름 칸 찾기: 머리글이 이름·성명·수강생·훈련생이면 그 칸, 없으면 한글 이름이 가장 많은 칸
 async function readNames(file) {
