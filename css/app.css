@@ -610,16 +610,21 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
 @media print {
   @page { size: A4; margin: 12mm; }
   body.admin #app { display: none; }
+  body.admin { background: #fff; }
   #print-slips { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; font-family: "Pretendard Variable", Pretendard, sans-serif; color: #121212; }
   .slip { border: 1px dashed #9A9A96; border-radius: 4mm; padding: 5mm 6mm; break-inside: avoid; }
   .slip .top { display: flex; justify-content: space-between; align-items: center; font-size: 11pt; }
   .slip .top img { height: 5mm; }
   .slip .k { margin-top: 3mm; font-size: 9pt; color: #555; }
   .slip .url { font-size: 13pt; font-weight: 750; }
+  .slip .addr { display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm; }
+  .slip .ttl { margin-top: 5mm; font-size: 14pt; font-weight: 800; }
+  .slip .qr { width: 19mm; height: 19mm; flex: none; }
+  .slip .per { font-size: 13pt; font-weight: 750; }
   .slip .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
   .slip .v { font-size: 15pt; font-weight: 800; }
   .slip .v.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
-  .slip .foot { margin-top: 3mm; font-size: 8.5pt; line-height: 1.45; color: #333; }
+  .slip .foot { margin-top: 3mm; font-size: 8.5pt; line-height: 1.45; color: #333; word-break: keep-all; }
 }
 
 /* 아이폰 가로 '넓게 보기' 안내 (홈 화면에 추가) */
