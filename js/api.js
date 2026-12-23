@@ -14,9 +14,10 @@
 //   ── 2단계: 관리자 (role = admin) ──
 //   adminClasses() · adminSaveClass({ id, name, start, days, perDay, openAll }) · adminBoard(반)
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
+//   adminSetNames({ 아이디: "김*수" }) — 가운데를 가린 이름만
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 
-import { applyRanges } from "./progress.js?v=20261223c";
+import { applyRanges } from "./progress.js?v=20261223d";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -67,8 +68,16 @@ export async function createApi(cfg) {
 // 연습 데이터는 연습 모드일 때만 불러온다 → 실제 모드에선 요청하지 않으므로 GitHub에서 지워도 됨
 
 // ───────────── 연습 모드 ─────────────
+// 이름 가운데를 *로: 김민수 → 김*수 · 김민 → 김* · 남궁민수 → 남**수
+export function maskName(name) {
+  const c = Array.from(String(name || "").replace(/\s+/g, ""));
+  if (!c.length) return "";
+  if (c.length <= 2) return c[0] + "*";
+  return c[0] + "*".repeat(Math.min(c.length - 2, 6)) + c[c.length - 1];
+}
+
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261223c");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261223d");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -173,7 +182,7 @@ function practiceAdmin(load, save, episodes, today) {
     if (db.admin) return db.admin;
     const start = addWeekdays(today, 0);
     const cls = { id: "2601", name: "컴활 필기 1월반", startDate: start, perDay: 2, studyDays: 20, openAll: false, endDate: addWeekdays(start, 19) };
-    const students = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i + 1}`, loginId: `2601-${String(i + 1).padStart(2, "0")}` }));
+    const students = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i + 1}`, loginId: `2601-${String(i + 1).padStart(2, "0")}`, nameMask: i < 9 ? ["김*수", "이*", "박*영", "남**민"][i % 4] : null }));
     db.admin = { classes: [cls], students, overrides: {}, until: {}, made: 12 };
     save(db);
     return db.admin;
@@ -248,6 +257,11 @@ function practiceAdmin(load, save, episodes, today) {
       }
       save(db);
       return out;
+    },
+    async adminSetNames(map) {
+      const db = load(); const a = seed(db);
+      a.students.forEach((s) => { if (map[s.loginId]) s.nameMask = map[s.loginId]; });
+      save(db);
     },
     async adminResetPassword() { return makePassword(); },
   };
@@ -403,6 +417,7 @@ async function supabaseApi(cfg) {
     adminBoard: (cls) => rpc("admin_board", { p_class: cls }, "현황을 불러오지 못했어요."),
     adminShift: (userId, mode) => rpc("admin_shift", { p_user: userId, p_mode: mode }, "바꾸지 못했어요."),
     adminExtend: (userId) => rpc("admin_extend", { p_user: userId, p_days: 30 }, "기간을 늘리지 못했어요."),
+    adminSetNames: (names) => rpc("admin_set_names", { p_names: names }, "이름을 저장하지 못했어요."),
     async adminCreateAccounts(classId, count) {
       const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "create", classId, count } });
       if (error || !Array.isArray(data?.accounts)) { console.error(error, data); throw new Error(data?.error || "계정을 만들지 못했어요."); }

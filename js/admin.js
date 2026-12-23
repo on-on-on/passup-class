@@ -1,9 +1,9 @@
 // PASS UP 강의실 — 관리자 화면 (PC 기준, 확정 시안: AdminClass2 / AdminProgress2 / AdminRoster2)
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
-// 지키는 것: 수강생 이름은 이 화면(브라우저)에서만 쓰고 서버로 보내지 않는다. 비밀번호는 만들 때 한 번만 보인다.
+// 지키는 것: 수강생 이름은 브라우저에서 가운데를 *로 가린 것(김*수)만 서버로 보낸다. 온전한 이름은 안내문 인쇄에만 쓴다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223c";
-import { lecLabel } from "./curriculum.js?v=20261223c";
+import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223d";
+import { lecLabel } from "./curriculum.js?v=20261223d";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -253,9 +253,9 @@ export async function renderAdmin(ctx) {
             ${!n ? `<div class="empty-a">이 반에는 아직 수강생이 없어요. <a href="#/admin/roster/${esc(c.id)}">명단 · 계정</a>에서 만들어 주세요.</div>`
               : !cols.length ? `<div class="empty-a">아직 열린 세트가 없어요. ${c.startDate ? `${full(c.startDate)}부터 열려요.` : "반 · 진도표에서 개강일을 넣어 주세요."}</div>`
               : `<div class="tbl-wrap"><table class="a-tbl grid">
-              <thead><tr><th scope="col" class="idc">아이디</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${c.openAll ? `${lecLabel(e.id) || esc(e.unit)}` : e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
+              <thead><tr><th scope="col" class="idc">아이디 · 이름</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${c.openAll ? `${lecLabel(e.id) || esc(e.unit)}` : e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
               <tbody>${board.students.map((s) => `<tr class="${selected === s.userId ? "sel" : ""}">
-                <th scope="row" class="idc"><button class="id-btn num" data-u="${esc(s.userId)}" aria-pressed="${selected === s.userId}">${esc(s.loginId)}</button></th>
+                <th scope="row" class="idc"><button class="id-btn num" data-u="${esc(s.userId)}" aria-pressed="${selected === s.userId}"><b>${esc(s.loginId)}</b>${s.nameMask ? `<span>${esc(s.nameMask)}</span>` : `<span class="no-nm">이름 없음</span>`}</button></th>
                 ${cols.map((e) => { const st = cellState(s, e); return `<td><div class="cell ${st.k}" ${st.title ? `title="${esc(st.title)}"` : ""}>${esc(st.t)}</div></td>`; }).join("")}
               </tr>`).join("")}</tbody></table></div>`}
           </section>
@@ -284,7 +284,11 @@ export async function renderAdmin(ctx) {
       const last = s.lastWatchedAt ? new Date(s.lastWatchedAt) : null;
       const lastTxt = last ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(last) : "아직 없음";
       return `<section class="a-card pad stu">
-        <div class="k">선택한 수강생</div><div class="who num">${esc(s.loginId)}</div>
+        <div class="k">선택한 수강생</div><div class="who num">${esc(s.loginId)}${s.nameMask ? `<span>${esc(s.nameMask)}</span>` : ""}</div>
+        <form class="nm-form" data-name>
+          <label for="nm-in">${s.nameMask ? "이름 바꾸기" : "이름 넣기"}</label>
+          <div><input id="nm-in" name="nm" autocomplete="off" maxlength="20" placeholder="홍길동 → 홍*동으로 저장"><button class="a-btn">저장</button></div>
+        </form>
         <dl>
           <div><dt>지금 하는 것</dt><dd>${esc(doing)}</dd></div>
           <div><dt>푼 문제 정답</dt><dd class="num">${ans ? `${right} / ${ans} · 틀린 문제 ${wrongNow}` : "아직 없음"}</dd></div>
@@ -303,6 +307,21 @@ export async function renderAdmin(ctx) {
     }
 
     function bindPanel() {
+      const nf = $("[data-name]");
+      if (nf) nf.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const s = board.students.find((x) => x.userId === selected);
+        const mask = maskName(nf.nm.value);
+        if (!s || !mask) return toast("이름을 넣어 주세요.");
+        const bt = nf.querySelector("button");
+        bt.disabled = true;
+        try {
+          await api.adminSetNames({ [s.loginId]: mask });
+          s.nameMask = mask;
+          toast(`${s.loginId} 이름을 ${mask}로 저장했어요.`);
+          draw();
+        } catch (ex) { toast(ex.message); bt.disabled = false; }
+      };
       app.querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
         const s = board.students.find((x) => x.userId === selected);
         if (!s) return;
@@ -362,8 +381,8 @@ export async function renderAdmin(ctx) {
                 ${made ? "" : `<button class="a-btn" data-reset>다른 명단 넣기</button>`}
               </div>
               <div class="tbl-wrap"><table class="a-tbl">
-                <thead><tr><th scope="col" style="width:56px">번호</th><th scope="col">이름 <span class="thin">(이 화면에서만 · 저장 안 함)</span></th><th scope="col">아이디</th><th scope="col">첫 비밀번호</th></tr></thead>
-                <tbody class="num">${rows.map((r, k) => `<tr><td class="muted">${k + 1}</td><td>${esc(r.name)}</td><td class="b">${esc(r.loginId)}</td>
+                <thead><tr><th scope="col" style="width:56px">번호</th><th scope="col">이름 <span class="thin">(저장은 가운데를 *로 가려서)</span></th><th scope="col">아이디</th><th scope="col">첫 비밀번호</th></tr></thead>
+                <tbody class="num">${rows.map((r, k) => `<tr><td class="muted">${k + 1}</td><td>${esc(r.name)} <span class="thin muted">→ ${esc(maskName(r.name))}</span></td><td class="b">${esc(r.loginId)}</td>
                   <td class="mono">${r.password ? esc(r.password) : `<span class="muted">만들면 보여요</span>`}</td></tr>`).join("")}</tbody></table></div>`
             : `<div class="drop">
                 <h2>명단 넣기</h2>
@@ -384,7 +403,7 @@ export async function renderAdmin(ctx) {
               : `<button class="a-btn dark wide" data-make ${names.length ? "" : "disabled"}>계정 ${names.length || ""}개 만들기</button>`}
             </section>
             <section class="a-card pad soft">
-              <div class="shield">${icon("shield", { size: 18, color: "#3A3A37" })}<p>이름은 이 화면에서 안내문을 만드는 데만 쓰고 <b>서버에 저장하지 않아요.</b> 서버에는 아이디와 반만 남아요.</p></div>
+              <div class="shield">${icon("shield", { size: 18, color: "#3A3A37" })}<p>서버에는 <b>가운데를 *로 가린 이름</b>(김*수)만 아이디와 함께 저장해요. 온전한 이름은 안내문 인쇄에만 쓰고 저장하지 않아요.</p></div>
             </section>
           </aside>
         </div>`);
@@ -420,6 +439,9 @@ export async function renderAdmin(ctx) {
           made = acc.map((a, k) => ({ name: names[k] || "", loginId: a.loginId, password: a.password }));
           toast(`계정 ${made.length}개를 만들었어요.`);
           draw();
+          // 이름 저장이 안 돼도 비밀번호 화면은 그대로 둔다 (비밀번호는 여기서만 보임)
+          try { await api.adminSetNames(Object.fromEntries(made.filter((r) => maskName(r.name)).map((r) => [r.loginId, maskName(r.name)]))); }
+          catch (ex) { console.error(ex); toast("계정은 만들었는데 이름은 저장하지 못했어요. 현황에서 아이디를 눌러 넣어 주세요."); }
         } catch (ex) { toast(ex.message); mk.disabled = false; mk.textContent = `계정 ${names.length}개 만들기`; }
       };
       const pr = $("[data-print]");
