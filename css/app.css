@@ -609,6 +609,30 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
 .shield { display: flex; gap: 10px; align-items: flex-start; }
 .shield p { margin: 0; font-size: 13px; line-height: 1.6; color: #3A3A37; }
 .shield b { color: var(--ink); }
+/* 설정 화면 */
+.set-main { flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.set-form { margin-top: 14px; }
+.set-kv { margin-top: 14px; }
+.set-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); color: #5A5A56; font-size: 13px; font-weight: 600; line-height: 1.5; word-break: keep-all; }
+.pvslip { margin-top: 14px; border: 1px dashed #9A9A96; border-radius: 14px; padding: 14px 18px; color: var(--ink); }
+.pvslip .top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.pvslip .top img { height: 18px; }
+.pvslip .k { margin-top: 5px; font-size: 12px; color: #555; }
+.pvslip .ttl { font-size: 16px; font-weight: 800; }
+.pvslip .url { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; }
+.pvslip .addr { margin-top: 9px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pvslip .addr > div { flex: 1; min-width: 0; }
+.pvslip .qr { width: 70px; height: 70px; flex: none; display: block; }
+.pvslip .per { margin-top: 6px; font-size: 14px; font-weight: 750; }
+.pvslip .per .k { margin: 0 8px 0 0; font-weight: 400; }
+.pvslip .two { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 18px; }
+.pvslip .v { font-size: 18px; font-weight: 800; white-space: nowrap; line-height: 1.25; }
+.pvslip .cbt { padding-top: 9px; border-top: 1px solid #C9C9C4; }
+.pvslip .foot { margin-top: 8px; font-size: 11px; line-height: 1.4; color: #333; word-break: keep-all; }
+.pvslip mark, .pv-legend mark { background: var(--accent-soft); color: inherit; border-radius: 4px; padding: 0 3px; }
+.pvslip .qr-mark { flex: none; outline: 3px solid var(--accent-soft); border-radius: 4px; }
+.pv-legend { margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.pv-legend mark { width: 14px; height: 14px; padding: 0; flex: none; }
 @media (max-width: 860px) {
   .adm { flex-direction: column; }
   .adm-nav { width: auto; height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid #E4E4DE; padding: 12px; }
@@ -632,7 +656,8 @@ body.admin #app { max-width: none; height: auto; min-height: 100dvh; overflow: v
   .slip .url { font-size: 12pt; font-weight: 750; }
   .slip .addr { margin-top: 2.5mm; display: flex; justify-content: space-between; align-items: center; gap: 3mm; }
   .slip .addr > div { flex: 1; min-width: 0; }
-  .slip .qr { width: 19mm; height: 19mm; flex: none; }
+  .slip .qr { width: 19mm; height: 19mm; flex: none; display: block; }
+  .slip .qr-wrap { flex: none; }
   .slip .per { margin-top: 1.5mm; font-size: 11pt; font-weight: 750; white-space: nowrap; }
   .slip .per .k { margin: 0 2mm 0 0; font-weight: 400; }
   .slip .two { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 5mm; }
