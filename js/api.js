@@ -16,8 +16,9 @@
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminSetNames({ 아이디: "김*수" }) — 가운데를 가린 이름만
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
+//   adminSettings() → { cbtSite, cbtCode, accessDays } · adminSaveSettings({ cbtSite?, cbtCode?, accessDays? }) — 넘긴 값만 바꿈
 
-import { applyRanges } from "./progress.js?v=20261223e";
+import { applyRanges } from "./progress.js?v=20261224a";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -77,7 +78,7 @@ export function maskName(name) {
 }
 
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261223e");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261224a");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -264,6 +265,17 @@ function practiceAdmin(load, save, episodes, today) {
       save(db);
     },
     async adminResetPassword() { return makePassword(); },
+    async adminSettings() {
+      const a = seed(load());
+      return { cbtSite: "cbt.example.com", cbtCode: "123456", accessDays: 32, ...(a.settings || {}) };
+    },
+    async adminSaveSettings(v) {
+      const db = load(); const a = seed(db);
+      const cur = await this.adminSettings();
+      a.settings = { ...cur, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x != null)) };
+      save(db);
+      return a.settings;
+    },
   };
 }
 
@@ -418,6 +430,9 @@ async function supabaseApi(cfg) {
     adminShift: (userId, mode) => rpc("admin_shift", { p_user: userId, p_mode: mode }, "바꾸지 못했어요."),
     adminExtend: (userId) => rpc("admin_extend", { p_user: userId, p_days: 30 }, "기간을 늘리지 못했어요."),
     adminSetNames: (names) => rpc("admin_set_names", { p_names: names }, "이름을 저장하지 못했어요."),
+    adminSettings: () => rpc("admin_settings", {}, "설정을 불러오지 못했어요."),
+    adminSaveSettings: ({ cbtSite = null, cbtCode = null, accessDays = null }) =>
+      rpc("admin_save_settings", { p_cbt_site: cbtSite, p_cbt_code: cbtCode, p_access_days: accessDays == null ? null : Number(accessDays) }, "설정을 저장하지 못했어요."),
     async adminCreateAccounts(classId, count) {
       const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "create", classId, count } });
       if (error || !Array.isArray(data?.accounts)) { console.error(error, data); throw new Error(data?.error || "계정을 만들지 못했어요."); }

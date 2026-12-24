@@ -1,9 +1,10 @@
 // PASS UP 강의실 — 관리자 화면 (PC 기준, 확정 시안: AdminClass2 / AdminProgress2 / AdminRoster2)
-// 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정)
+// 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정) · #/admin/settings (설정)
 // 지키는 것: 수강생 이름은 브라우저에서 가운데를 *로 가린 것(김*수)만 서버로 보낸다. 온전한 이름은 안내문 인쇄에만 쓴다. 비밀번호는 만들 때 한 번만 보인다.
 
-import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261223e";
-import { lecLabel } from "./curriculum.js?v=20261223e";
+import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261224a";
+import { lecLabel } from "./curriculum.js?v=20261224a";
+import qrcode from "./qr.js?v=20261224a";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -18,16 +19,16 @@ export async function renderAdmin(ctx) {
   let disposed = false;
 
   app.innerHTML = `<div class="adm"><div class="loading">불러오는 중…</div></div>`;
-  let classes;
-  try { classes = await api.adminClasses(); } catch (e) { return fail(e); }
+  let classes, settings;
+  try { [classes, settings] = await Promise.all([api.adminClasses(), api.adminSettings()]); } catch (e) { return fail(e); }
 
   const remembered = (() => { try { return localStorage.getItem(LAST_KEY); } catch { return null; } })();
   const cur = classes.find((c) => c.id === classId) || classes.find((c) => c.id === remembered) || classes[0] || null;
   if (cur) { try { localStorage.setItem(LAST_KEY, cur.id); } catch { /* 저장 불가 */ } }
 
   // 주소 정리: 반이 하나도 없으면 새 반 만들기, 화면 이름이 없으면 현황
-  if (!cur && !(view === "class" && classId === "new")) { go("#/admin/class/new"); return null; }
-  if (!["class", "progress", "roster"].includes(view) || (!classId && cur)) { go(`#/admin/${view === "class" || view === "roster" ? view : "progress"}/${cur.id}`); return null; }
+  if (!cur && !(view === "class" && classId === "new") && view !== "settings") { go("#/admin/class/new"); return null; }
+  if (view !== "settings" && (!["class", "progress", "roster"].includes(view) || (!classId && cur))) { go(`#/admin/${view === "class" || view === "roster" ? view : "progress"}/${cur.id}`); return null; }
 
   function fail(e) {
     app.innerHTML = `<div class="adm"><main class="adm-main"><h1>잠시 문제가 생겼어요</h1><p class="adm-sub">${esc(e.message || "다시 시도해 주세요.")}</p>
@@ -43,10 +44,11 @@ export async function renderAdmin(ctx) {
       <div class="brand">${ctx.logo()}<span class="tag-adm">관리자</span></div>
       ${cur ? item("class", "calendar", "진도표") + item("progress", "chart", "현황") + item("roster", "users", "계정") : ""}
       <div class="nav-h">반</div>
-      ${classes.map((c) => `<a class="cls ${cur && c.id === cur.id && !(view === "class" && classId === "new") ? "on" : ""}" href="#/admin/${on === "class" && classId === "new" ? "class" : on}/${esc(c.id)}">
+      ${classes.map((c) => `<a class="cls ${cur && c.id === cur.id && !(view === "class" && classId === "new") && on !== "settings" ? "on" : ""}" href="#/admin/${on === "settings" ? "progress" : on}/${esc(c.id)}">
         <span>${esc(c.name)}</span><small>${classState(c)}</small></a>`).join("")}
       <a class="cls-new" href="#/admin/class/new">${icon("plus", { size: 16 })}새 반 만들기</a>
       <div class="grow"></div>
+      <a href="#/admin/settings" class="nav-i ${on === "settings" ? "on" : ""}" ${on === "settings" ? 'aria-current="page"' : ""}>${icon("settings", { size: 18 })}설정</a>
       <button class="nav-out" data-logout>${icon("logOut", { size: 18 })}로그아웃</button>
     </nav>`;
   };
@@ -64,6 +66,7 @@ export async function renderAdmin(ctx) {
 
   if (view === "class") await pageClass();
   else if (view === "progress") await pageProgress();
+  else if (view === "settings") pageSettings();
   else await pageRoster();
   return () => { disposed = true; document.getElementById("print-slips")?.remove(); };
 
@@ -169,7 +172,7 @@ export async function renderAdmin(ctx) {
           <section class="a-card pad">
             <h2>수강 기간</h2>
             <div class="kv"><span>필기 끝나는 날</span><b class="num">${full(c.endDate)}</b></div>
-            <div class="kv"><span>영상 볼 수 있는 날</span><b class="num">계정 만든 날부터 ${ACCESS_DAYS}일</b></div>
+            <div class="kv"><span>영상 볼 수 있는 날</span><b class="num">계정 만든 날부터 ${settings.accessDays}일</b></div>
           </section>
         </aside>`}
       </div>`);
@@ -452,33 +455,114 @@ export async function renderAdmin(ctx) {
       document.getElementById("print-slips")?.remove();
       const host = document.createElement("div");
       host.id = "print-slips";
-      const site = location.host || "class.oncoding.co.kr";
-      const ymd = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${y}. ${m}. ${dd}.`; };
-      const period = `${ymd(madeOn)} ~ ${ymd(addDays(madeOn, ACCESS_DAYS - 1))}`;
-      host.innerHTML = list.map((r) => `<div class="slip">
-        <div class="top"><img src="assets/logo.png" alt="PASS UP"><span>${esc(r.name)} 님</span></div>
-        <div class="addr"><div><div class="ttl">컴퓨터활용능력 필기 인강</div><div class="url">${esc(site)}</div>
-          <div class="two"><div><div class="k">아이디</div><div class="v">${esc(r.loginId)}</div></div>
-            <div><div class="k">비밀번호</div><div class="v mono">${esc(r.password)}</div></div></div></div>${SITE_QR}</div>
-        <div class="per"><span class="k">볼 수 있는 기간</span>${period}</div>
-        <div class="addr cbt"><div><div class="ttl">컴퓨터활용능력 필기 CBT</div><div class="url">${CBT_SITE}</div>
-          <div class="k">입장코드</div><div class="v">${CBT_CODE}</div></div>${CBT_QR}</div>
-        <div class="foot">영상에 아이디가 표시돼요. 녹화·공유는 하지 말아 주세요. 비밀번호를 잊으면 담당 선생님께 말씀해 주세요.</div>
-      </div>`).join("");
+      const period = periodOf(madeOn, settings.accessDays);
+      host.innerHTML = list.map((r) => `<div class="slip">${slipInner({ name: r.name, loginId: r.loginId, password: r.password, period, s: settings, esc })}</div>`).join("");
       document.body.appendChild(host);
       window.print();
     }
     draw();
   }
+
+  // ───────────── 설정 (안내문 CBT 칸 · 수강 일수) ─────────────
+  function pageSettings() {
+    const today = kstToday();
+    const sample = (s) => slipInner({ name: "○○○", loginId: `${cur ? cur.id : "2601"}-01`, password: "••••••••", period: periodOf(today, s.accessDays), s, esc, mark: true });
+    shell("settings", `
+      <div class="adm-top"><div><h1>설정</h1><p class="adm-sub">여기서 한 번 바꾸면 안내문과 새 계정에 바로 적용돼요.</p></div></div>
+      <div class="adm-cols">
+        <section class="set-main">
+          <div class="a-card pad">
+            <h2>필기 CBT 안내</h2>
+            <p class="adm-sub">수강생 안내문 아래 칸에 들어가는 주소와 입장코드예요.</p>
+            <form class="a-form set-form" data-cbt>
+              <label>CBT 주소<input name="cbtSite" required maxlength="100" value="${esc(settings.cbtSite)}" style="width:240px" autocomplete="off" spellcheck="false"></label>
+              <label>입장코드<input name="cbtCode" required maxlength="20" value="${esc(settings.cbtCode)}" class="num" style="width:120px" autocomplete="off" spellcheck="false"></label>
+              <button class="a-btn dark" type="submit">저장</button>
+            </form>
+            <div class="set-note">CBT 사이트의 입장코드를 먼저 바꾼 다음, 여기에 같은 값을 넣어 주세요. 여기서 바꿔도 CBT 사이트의 코드는 바뀌지 않아요.</div>
+          </div>
+          <div class="a-card pad">
+            <h2>수강 기간</h2>
+            <p class="adm-sub">계정을 만든 날을 1일째로 세요.</p>
+            <form class="a-form set-form" data-days>
+              <label>계정 만든 날부터<span class="unit"><input name="accessDays" type="number" min="1" max="366" required value="${esc(settings.accessDays)}" class="num" style="width:80px">일</span></label>
+              <button class="a-btn dark" type="submit">저장</button>
+            </form>
+            <div class="kv set-kv"><span>오늘 계정을 만들면</span><b class="num" data-period>${periodOf(today, settings.accessDays)}</b></div>
+            <div class="set-note">새로 만드는 계정부터 적용돼요. 이미 만든 계정의 기간은 그대로이고, 늘리려면 현황에서 수강생별로 늘려 주세요.</div>
+          </div>
+        </section>
+        <aside class="adm-side">
+          <section class="a-card pad">
+            <h2>안내문에 이렇게 나가요</h2>
+            <p class="adm-sub">계정 화면에서 인쇄하는 쪽지예요. 인강과 CBT가 한 장에 같이 나가요.</p>
+            <div class="slip pvslip" data-preview>${sample(settings)}</div>
+            <div class="pv-legend"><mark></mark>이 화면에서 정한 값이 들어가는 자리</div>
+          </section>
+        </aside>
+      </div>`);
+
+    // 넣는 중에도 미리 보기가 따라오게 (저장 전에는 화면에서만)
+    const draft = () => {
+      const site = $("[name=cbtSite]").value.trim().toLowerCase(), code = $("[name=cbtCode]").value.trim(), days = Number($("[name=accessDays]").value);
+      return { cbtSite: SITE_RE.test(site) ? site : settings.cbtSite, cbtCode: CODE_RE.test(code) ? code : settings.cbtCode, accessDays: days >= 1 && days <= 366 ? Math.floor(days) : settings.accessDays };
+    };
+    const refresh = () => { const d = draft(); $("[data-preview]").innerHTML = sample(d); $("[data-period]").textContent = periodOf(today, d.accessDays); };
+    app.querySelectorAll(".set-form input").forEach((i) => (i.oninput = refresh));
+
+    const submit = (form, read) => (form.onsubmit = async (e) => {
+      e.preventDefault();
+      let v; try { v = read(); } catch (ex) { return toast(ex.message); }
+      const btn = form.querySelector("button[type=submit]");
+      btn.disabled = true; btn.textContent = "저장 중…";
+      try { settings = await api.adminSaveSettings(v); toast("저장했어요."); refresh(); }
+      catch (ex) { toast(ex.message); }
+      btn.disabled = false; btn.textContent = "저장";
+    });
+    submit($("[data-cbt]"), () => {
+      const cbtSite = $("[name=cbtSite]").value.trim().toLowerCase(), cbtCode = $("[name=cbtCode]").value.trim();
+      if (!SITE_RE.test(cbtSite)) throw new Error("CBT 주소는 com.example.co.kr 처럼 주소만 넣어 주세요.");
+      if (!CODE_RE.test(cbtCode)) throw new Error("입장코드는 영문·숫자 4~20자로 넣어 주세요.");
+      return { cbtSite, cbtCode };
+    });
+    submit($("[data-days]"), () => {
+      const accessDays = Number($("[name=accessDays]").value);
+      if (!Number.isInteger(accessDays) || accessDays < 1 || accessDays > 366) throw new Error("수강 기간은 1~366일로 넣어 주세요.");
+      return { accessDays };
+    });
+  }
 }
 
-// 수강 기간(일). DB 기본값(supabase/access_32days_1223.sql)과 같아야 함
-const ACCESS_DAYS = 32;
-// 안내문의 CBT 칸. 입장코드는 passup-com/config.js 의 accessCode 와 같아야 함 — 바꾸면 CBT_CODE 와 CBT_QR 을 같이 바꾸기
-const CBT_SITE = "com.oncoding.co.kr";
-const CBT_CODE = "203101";
-// QR = https://com.oncoding.co.kr/?code=203101 (찍으면 코드 입력 없이 바로 입장)
-const CBT_QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" class="qr"><path stroke="#000" d="M0 0.5h7M11 0.5h2M15 0.5h5M22 0.5h7M0 1.5h1M6 1.5h1M9 1.5h4M15 1.5h1M18 1.5h1M20 1.5h1M22 1.5h1M28 1.5h1M0 2.5h1M2 2.5h3M6 2.5h1M10 2.5h3M14 2.5h4M19 2.5h1M22 2.5h1M24 2.5h3M28 2.5h1M0 3.5h1M2 3.5h3M6 3.5h1M10 3.5h1M12 3.5h1M15 3.5h2M19 3.5h1M22 3.5h1M24 3.5h3M28 3.5h1M0 4.5h1M2 4.5h3M6 4.5h1M9 4.5h1M13 4.5h1M15 4.5h1M17 4.5h2M22 4.5h1M24 4.5h3M28 4.5h1M0 5.5h1M6 5.5h1M8 5.5h2M13 5.5h3M17 5.5h4M22 5.5h1M28 5.5h1M0 6.5h7M8 6.5h1M10 6.5h1M12 6.5h1M14 6.5h1M16 6.5h1M18 6.5h1M20 6.5h1M22 6.5h7M10 7.5h1M12 7.5h1M15 7.5h3M19 7.5h2M0 8.5h1M3 8.5h1M5 8.5h2M8 8.5h1M10 8.5h1M12 8.5h2M19 8.5h1M21 8.5h1M23 8.5h1M1 9.5h1M4 9.5h1M7 9.5h5M13 9.5h2M21 9.5h2M25 9.5h1M28 9.5h1M1 10.5h2M5 10.5h3M9 10.5h6M17 10.5h3M21 10.5h2M25 10.5h3M2 11.5h1M8 11.5h2M11 11.5h1M13 11.5h1M18 11.5h1M22 11.5h3M26 11.5h2M1 12.5h1M4 12.5h1M6 12.5h2M9 12.5h2M14 12.5h1M17 12.5h1M20 12.5h3M25 12.5h1M27 12.5h2M0 13.5h4M9 13.5h1M11 13.5h2M16 13.5h6M23 13.5h1M0 14.5h2M4 14.5h3M8 14.5h2M11 14.5h1M18 14.5h1M21 14.5h1M24 14.5h5M0 15.5h3M4 15.5h1M7 15.5h1M9 15.5h5M15 15.5h3M20 15.5h3M24 15.5h2M27 15.5h1M2 16.5h1M6 16.5h4M11 16.5h1M13 16.5h6M20 16.5h2M27 16.5h1M3 17.5h1M5 17.5h1M7 17.5h1M9 17.5h2M12 17.5h1M14 17.5h1M17 17.5h1M21 17.5h3M25 17.5h1M28 17.5h1M0 18.5h1M2 18.5h2M5 18.5h2M11 18.5h3M17 18.5h1M22 18.5h2M27 18.5h2M5 19.5h1M13 19.5h1M15 19.5h1M17 19.5h2M24 19.5h1M27 19.5h2M0 20.5h1M2 20.5h2M6 20.5h1M8 20.5h2M11 20.5h2M14 20.5h1M16 20.5h1M18 20.5h7M26 20.5h1M8 21.5h1M10 21.5h2M13 21.5h1M16 21.5h1M18 21.5h3M24 21.5h1M26 21.5h3M0 22.5h7M11 22.5h4M17 22.5h1M20 22.5h1M22 22.5h1M24 22.5h1M27 22.5h1M0 23.5h1M6 23.5h1M8 23.5h1M10 23.5h1M13 23.5h1M15 23.5h2M18 23.5h1M20 23.5h1M24 23.5h3M28 23.5h1M0 24.5h1M2 24.5h3M6 24.5h1M9 24.5h2M14 24.5h1M16 24.5h2M20 24.5h5M27 24.5h2M0 25.5h1M2 25.5h3M6 25.5h1M8 25.5h2M13 25.5h2M17 25.5h1M22 25.5h6M0 26.5h1M2 26.5h3M6 26.5h1M13 26.5h2M18 26.5h2M24 26.5h3M28 26.5h1M0 27.5h1M6 27.5h1M9 27.5h2M16 27.5h5M22 27.5h1M24 27.5h1M27 27.5h1M0 28.5h7M8 28.5h2M11 28.5h1M14 28.5h2M17 28.5h1M20 28.5h3M24 28.5h2M27 28.5h1"/></svg>`;
+// ───────────── 안내문 쪽지 (인쇄 · 설정 화면 미리 보기 공통) ─────────────
+// 설정 값(CBT 주소 · 입장코드 · 수강 일수)은 서버 설정에서 읽는다 — 이 파일에 적지 않는다.
+const SITE_RE = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+const CODE_RE = /^[0-9A-Za-z]{4,20}$/;
+const ymdDot = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${y}. ${m}. ${dd}.`; };
+const periodOf = (from, days) => `${ymdDot(from)} ~ ${ymdDot(addDays(from, days - 1))}`;
+// QR 그림(SVG): 찍으면 코드 입력 없이 바로 입장하는 주소
+function qrSvg(text) {
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const n = q.getModuleCount(); let d = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (!q.isDark(y, x)) continue;
+    let w = 1; while (x + w < n && q.isDark(y, x + w)) w++;
+    d += `M${x} ${y + 0.5}h${w}`; x += w - 1;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" class="qr" shape-rendering="crispEdges"><path stroke="#000" d="${d}"/></svg>`;
+}
+function slipInner({ name, loginId, password, period, s, esc, mark = false }) {
+  const site = location.host || "class.oncoding.co.kr";
+  const m = (x) => (mark ? `<mark>${x}</mark>` : x);
+  return `<div class="top"><img src="assets/logo.png" alt="PASS UP"><span>${esc(name)} 님</span></div>
+        <div class="addr"><div><div class="ttl">컴퓨터활용능력 필기 인강</div><div class="url">${esc(site)}</div>
+          <div class="two"><div><div class="k">아이디</div><div class="v">${esc(loginId)}</div></div>
+            <div><div class="k">비밀번호</div><div class="v mono">${esc(password)}</div></div></div></div>${SITE_QR}</div>
+        <div class="per"><span class="k">볼 수 있는 기간</span>${m(period)}</div>
+        <div class="addr cbt"><div><div class="ttl">컴퓨터활용능력 필기 CBT</div><div class="url">${m(esc(s.cbtSite))}</div>
+          <div class="k">입장코드</div><div class="v">${m(esc(s.cbtCode))}</div></div><span class="${mark ? "qr-mark" : "qr-wrap"}">${qrSvg(`https://${s.cbtSite}/?code=${encodeURIComponent(s.cbtCode)}`)}</span></div>
+        <div class="foot">영상에 아이디가 표시돼요. 녹화·공유는 하지 말아 주세요. 비밀번호를 잊으면 담당 선생님께 말씀해 주세요.</div>`;
+}
+
 // 안내문 QR = https://class.oncoding.co.kr (인쇄 때 늦게 뜨지 않게 그림을 직접 넣음)
 const SITE_QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" class="qr"><path stroke="#000" d="M0 0.5h7m3 0h5m7 0h7m-29 1h1m5 0h1m3 0h2m3 0h2m1 0h2m2 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h2m3 0h3m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m3 0h2m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h1m7 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h1m1 0h2m2 0h7m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-18 1h1m1 0h2m2 0h1m2 0h1m-20 1h1m2 0h1m1 0h1m1 0h1m2 0h1m1 0h3m2 0h1m1 0h2m1 0h2m1 0h1m-27 1h2m1 0h3m2 0h3m4 0h2m1 0h1m3 0h1m1 0h1m2 0h2m-28 1h2m2 0h3m2 0h7m4 0h1m2 0h3m1 0h1m-29 1h1m1 0h2m7 0h1m5 0h5m3 0h1m1 0h2m-25 1h6m1 0h1m4 0h2m2 0h1m2 0h1m1 0h1m2 0h1m-26 1h2m2 0h3m2 0h1m9 0h1m1 0h1m1 0h1m1 0h1m-29 1h1m2 0h2m1 0h1m1 0h2m1 0h1m1 0h1m2 0h2m2 0h1m3 0h1m3 0h1m-29 1h1m1 0h3m2 0h1m3 0h2m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m1 0h1m-26 1h1m3 0h1m1 0h6m2 0h2m2 0h4m-22 1h2m1 0h1m4 0h2m2 0h2m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1m1 0h1m-23 1h1m2 0h3m4 0h1m3 0h1m2 0h2m3 0h1m-27 1h1m2 0h1m1 0h2m2 0h1m1 0h1m3 0h4m3 0h2m1 0h2m-29 1h2m1 0h6m1 0h4m1 0h1m1 0h2m1 0h6m1 0h2m-21 1h1m1 0h1m3 0h7m3 0h1m1 0h1m1 0h1m-29 1h7m3 0h2m1 0h3m2 0h3m1 0h1m1 0h1m3 0h1m-29 1h1m5 0h1m2 0h3m2 0h1m4 0h2m3 0h2m1 0h1m-28 1h1m1 0h3m1 0h1m1 0h3m1 0h5m2 0h6m2 0h2m-29 1h1m1 0h3m1 0h1m3 0h1m3 0h1m2 0h2m4 0h1m1 0h1m1 0h1m-28 1h1m1 0h3m1 0h1m2 0h4m1 0h2m2 0h4m3 0h1m1 0h2m-29 1h1m5 0h1m1 0h1m2 0h2m2 0h3m2 0h4m1 0h1m1 0h2m-29 1h7m3 0h4m3 0h1m2 0h3m1 0h2m1 0h1"/></svg>`;
 
