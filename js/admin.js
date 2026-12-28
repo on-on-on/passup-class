@@ -1,10 +1,10 @@
 // PASS UP 강의실 — 관리자 화면 (PC 기준, 확정 시안: AdminClass2 / AdminProgress2 / AdminRoster2)
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정) · #/admin/settings (설정)
-// 지키는 것: 수강생 이름은 브라우저에서 가운데를 *로 가린 것(김*수)만 서버로 보낸다. 온전한 이름은 안내문 인쇄에만 쓴다. 비밀번호는 만들 때 한 번만 보인다.
+// 지키는 것: 수강생 이름은 브라우저에서 가운데를 *로 가린 것(김*수)만 서버로 보낸다. 온전한 이름은 안내문 인쇄에만 쓴다. 비밀번호는 만들 때 한 번만 보인다 → 안내문을 다시 뽑으면 비밀번호도 새로 만든다.
 
-import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261224a";
-import { lecLabel } from "./curriculum.js?v=20261224a";
-import qrcode from "./qr.js?v=20261224a";
+import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261228a";
+import { lecLabel } from "./curriculum.js?v=20261228a";
+import qrcode from "./qr.js?v=20261228a";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -18,7 +18,9 @@ export async function renderAdmin(ctx) {
   const $ = (s) => app.querySelector(s);
   let disposed = false;
 
-  app.innerHTML = `<div class="adm"><div class="loading">불러오는 중…</div></div>`;
+  // 화면을 다시 그려도 방금 띄운 알림은 남긴다
+  const paint = (html) => { const t = $(".toast"); app.innerHTML = html; if (t) app.appendChild(t); };
+  paint(`<div class="adm"><div class="loading">불러오는 중…</div></div>`);
   let classes, settings;
   try { [classes, settings] = await Promise.all([api.adminClasses(), api.adminSettings()]); } catch (e) { return fail(e); }
 
@@ -60,7 +62,7 @@ export async function renderAdmin(ctx) {
     return "진행 중";
   }
   const shell = (on, body) => {
-    app.innerHTML = `<div class="adm">${nav(on)}<main class="adm-main">${body}</main></div>`;
+    paint(`<div class="adm">${nav(on)}<main class="adm-main">${body}</main></div>`);
     $("[data-logout]").onclick = async () => { await api.signOut(); go("#/"); };
   };
 
@@ -234,6 +236,8 @@ export async function renderAdmin(ctx) {
     const todayLabel = c.openAll ? "열린 편 전체" : todays.length ? `오늘 세트 ${todays.map((e) => e.no).join("·")}` : "오늘 열린 세트 없음";
 
     let selected = null;
+    let mode = "";        // 고른 수강생 칸에 펼친 것: "" · "print"(안내문 다시 인쇄) · "del"(삭제)
+    let issued = null;    // 방금 새로 만든 비밀번호 { userId, password } — 다른 수강생을 고르면 지움
     const draw = () => {
       shell("progress", `
         <div class="adm-sub-top">${esc(c.name)}${dayNo > 0 && !c.openAll ? ` · ${dayNo}일차` : ""}</div>
@@ -254,8 +258,7 @@ export async function renderAdmin(ctx) {
               ${c.openAll ? "" : `<span><i class="lg delay"></i>미룸</span>`}
             </div>
             ${!n ? `<div class="empty-a">이 반에는 아직 수강생이 없어요. <a href="#/admin/roster/${esc(c.id)}">명단 · 계정</a>에서 만들어 주세요.</div>`
-              : !cols.length ? `<div class="empty-a">아직 열린 세트가 없어요. ${c.startDate ? `${full(c.startDate)}부터 열려요.` : "반 · 진도표에서 개강일을 넣어 주세요."}</div>`
-              : `<div class="tbl-wrap"><table class="a-tbl grid">
+              : `${cols.length ? "" : `<div class="empty-a">아직 열린 세트가 없어요. ${c.startDate ? `${full(c.startDate)}부터 열려요.` : "반 · 진도표에서 개강일을 넣어 주세요."}</div>`}<div class="tbl-wrap"><table class="a-tbl grid">
               <thead><tr><th scope="col" class="idc">아이디 · 이름</th>${cols.map((e) => `<th scope="col" class="cc"><div class="num">세트 ${e.no}</div><small>${c.openAll ? `${lecLabel(e.id) || esc(e.unit)}` : e.opensOn === today ? "오늘" : `${weekdaysBetween(c.startDate, e.opensOn) + 1}일차`}</small></th>`).join("")}</tr></thead>
               <tbody>${board.students.map((s) => `<tr class="${selected === s.userId ? "sel" : ""}">
                 <th scope="row" class="idc"><button class="id-btn num" data-u="${esc(s.userId)}" aria-pressed="${selected === s.userId}"><b>${esc(s.loginId)}</b>${s.nameMask ? `<span>${esc(s.nameMask)}</span>` : `<span class="no-nm">이름 없음</span>`}</button></th>
@@ -264,7 +267,7 @@ export async function renderAdmin(ctx) {
           </section>
           <aside class="adm-side">${panel()}</aside>
         </div>`);
-      app.querySelectorAll("[data-u]").forEach((b) => (b.onclick = () => { selected = b.dataset.u; draw(); }));
+      app.querySelectorAll("[data-u]").forEach((b) => (b.onclick = () => { if (selected !== b.dataset.u) { mode = ""; issued = null; } selected = b.dataset.u; draw(); }));
       bindPanel();
     };
 
@@ -302,11 +305,32 @@ export async function renderAdmin(ctx) {
           ${c.openAll ? "" : `<button class="a-btn" data-act="delay" title="오늘부터 열릴 세트를 이 수강생만 평일 하루씩 뒤로">세트 미루기</button>
           <button class="a-btn" data-act="early" title="다음에 열릴 세트를 오늘 열어 줌">먼저 열기</button>`}
           <button class="a-btn" data-act="extend">기간 +30일</button>
-          <button class="a-btn dark" data-act="reset">비밀번호 초기화</button>
+          <button class="a-btn" data-act="reset">비밀번호 초기화</button>
           ${hasOv ? `<button class="a-btn span2" data-act="clear">${icon("undo", { size: 16 })}반 진도로 되돌리기</button>` : ""}
+          <button class="a-btn dark span2" data-open="print" aria-expanded="${mode === "print"}">${icon("printer", { size: 16, color: "#F4F4F1" })}안내문 다시 인쇄</button>
         </div>
-        <div class="pw-out" data-pw hidden></div>
+        ${mode === "print" ? printForm(s) : ""}
+        ${issued ? `<div class="pw-out"><div class="k">${esc(s.loginId)} 새 비밀번호 · 이 화면에서 한 번만 보여요</div><div class="pw num">${esc(issued.password)}</div></div>` : ""}
+        <div class="del-zone">${mode === "del" ? delForm(s) : `<button class="del-open" data-open="del">이 수강생 삭제</button>`}</div>
       </section>`;
+    }
+    function printForm(s) {
+      const over = s.accessUntil && s.accessUntil < today;
+      return `<form class="act-box" data-reprint>
+          <p>${issued ? "방금 만든 비밀번호로 인쇄해요." : "비밀번호를 <b>새로 만들어</b> 찍어요. 전에 드린 안내문의 비밀번호는 못 쓰게 돼요."} 학습 기록과 수강 기간은 그대로예요.</p>
+          ${over ? `<p class="warn">수강 기간이 ${md(s.accessUntil)}에 끝났어요. 계속 보게 하려면 '기간 +30일'을 먼저 눌러 주세요.</p>` : ""}
+          <label for="pr-nm">안내문에 찍을 이름</label>
+          <input id="pr-nm" name="nm" autocomplete="off" maxlength="20" placeholder="${s.nameMask ? `비워 두면 ${esc(s.nameMask)}` : "이름을 넣어 주세요"}">
+          <div class="two-b"><button class="a-btn" type="button" data-close>닫기</button><button class="a-btn dark" type="submit">${issued ? "인쇄" : "새로 만들고 인쇄"}</button></div>
+        </form>`;
+    }
+    function delForm(s) {
+      return `<form class="act-box del" data-del>
+          <p><b>${esc(s.loginId)}</b> 계정과 영상 본 기록, 문제 푼 기록이 모두 지워져요. <b>되돌릴 수 없어요.</b></p>
+          <label for="del-id">지우려면 아이디를 똑같이 넣어 주세요 (${esc(s.loginId)})</label>
+          <input id="del-id" name="confirmId" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20">
+          <div class="two-b"><button class="a-btn" type="button" data-close>닫기</button><button class="a-btn red" type="submit" disabled>삭제</button></div>
+        </form>`;
     }
 
     function bindPanel() {
@@ -325,6 +349,52 @@ export async function renderAdmin(ctx) {
           draw();
         } catch (ex) { toast(ex.message); bt.disabled = false; }
       };
+      app.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => {
+        mode = mode === b.dataset.open ? "" : b.dataset.open;
+        draw();
+        $(mode === "print" ? "#pr-nm" : mode === "del" ? "#del-id" : "[data-open]")?.focus({ preventScroll: mode === "" });
+      }));
+      app.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => { mode = ""; draw(); }));
+
+      // 안내문 다시 인쇄: 저장된 비밀번호가 없으므로 새로 만들어 찍는다. 방금 만든 것이 있으면 그것으로.
+      const rf = $("[data-reprint]");
+      if (rf) rf.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const s = board.students.find((x) => x.userId === selected);
+        if (!s) return;
+        const name = rf.nm.value.trim() || s.nameMask || "";
+        if (!name) { toast("안내문에 찍을 이름을 넣어 주세요."); return rf.nm.focus(); }
+        const bt = rf.querySelector("button[type=submit]");
+        bt.disabled = true;
+        try {
+          if (!issued) {
+            bt.textContent = "만드는 중…";
+            const password = await api.adminResetPassword(s.userId);
+            if (disposed) return;
+            // 기다리는 사이 다른 수강생을 골랐어도 이미 바뀐 비밀번호는 잃지 않게 그 수강생으로 돌아온다
+            selected = s.userId; mode = "print"; issued = { userId: s.userId, password };
+            draw();
+            const again = $("#pr-nm"); if (again) again.value = name === s.nameMask ? "" : name;
+          } else bt.disabled = false;
+          printSlips([{ name, loginId: s.loginId, password: issued.password, period: s.accessUntil ? `${ymdDot(s.accessUntil)}까지` : "제한 없음" }]);
+        } catch (ex) { toast(ex.message); bt.disabled = false; bt.textContent = "새로 만들고 인쇄"; }
+      };
+
+      // 삭제: 아이디를 똑같이 넣어야 눌린다 (서버도 아이디를 한 번 더 대조)
+      const df = $("[data-del]");
+      if (df) {
+        const s = board.students.find((x) => x.userId === selected);
+        const bt = df.querySelector("button[type=submit]");
+        const same = () => df.confirmId.value.trim().toLowerCase() === s.loginId.toLowerCase();
+        df.confirmId.oninput = () => { bt.disabled = !same(); };
+        df.onsubmit = async (ev) => {
+          ev.preventDefault();
+          if (!same()) return;
+          bt.disabled = true; bt.textContent = "지우는 중…";
+          try { await api.adminDeleteStudent(s.userId, s.loginId); toast(`${s.loginId} 계정을 지웠어요.`); go(location.hash); }
+          catch (ex) { toast(ex.message); bt.disabled = false; bt.textContent = "삭제"; }
+        };
+      }
       app.querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
         const s = board.students.find((x) => x.userId === selected);
         if (!s) return;
@@ -333,11 +403,10 @@ export async function renderAdmin(ctx) {
         try {
           if (act === "reset") {
             if (!confirm(`${s.loginId}의 비밀번호를 새로 만들까요? 지금 비밀번호는 더 이상 쓸 수 없어요.`)) { b.disabled = false; return; }
-            const pw = await api.adminResetPassword(s.userId);
-            const box = $("[data-pw]");
-            box.hidden = false;
-            box.innerHTML = `<div class="k">${esc(s.loginId)} 새 비밀번호 · 이 화면에서 한 번만 보여요</div><div class="pw num">${esc(pw)}</div>`;
-            b.disabled = false;
+            const password = await api.adminResetPassword(s.userId);
+            if (disposed) return;
+            selected = s.userId; issued = { userId: s.userId, password };
+            draw();
             return;
           }
           if (act === "extend") { const until = await api.adminExtend(s.userId); toast(`${s.loginId} 수강 기간을 ${md(until)}까지 늘렸어요.`); }
@@ -362,7 +431,7 @@ export async function renderAdmin(ctx) {
     let madeOn = "";      // 계정 만든 날 (안내문의 볼 수 있는 기간)
     let fileName = "";
     const used = board.students.map((s) => Number(String(s.loginId).split("-")[1]) || 0);
-    const startSeq = (used.length ? Math.max(...used) : 0) + 1;
+    const startSeq = Math.max(cur.lastSeq || 0, ...used) + 1;   // lastSeq = 지운 계정까지 쳐서 가장 큰 번호 (번호를 다시 쓰지 않음)
     const nextId = (k) => `${c.id}-${String(startSeq + k).padStart(2, "0")}`;
 
     const draw = () => {
@@ -402,7 +471,7 @@ export async function renderAdmin(ctx) {
               <div class="kv"><span>아이디 규칙</span><b class="num">반 번호 + 순번 · ${esc(nextId(0))}부터</b></div>
               <div class="kv"><span>이 반 계정</span><b class="num">${board.students.length}개</b></div>
               ${made ? `<button class="a-btn dark wide" data-print>${icon("printer", { size: 16, color: "#F4F4F1" })}안내문 인쇄</button>
-                <p class="warn-t">비밀번호는 지금 이 화면에서만 보여요. 인쇄하거나 옮겨 적은 뒤 화면을 닫아 주세요. 잊으면 현황에서 초기화하면 돼요.</p>`
+                <p class="warn-t">비밀번호는 지금 이 화면에서만 보여요. 인쇄하거나 옮겨 적은 뒤 화면을 닫아 주세요. 안내문을 잃어버리면 현황에서 다시 인쇄할 수 있어요.</p>`
               : `<button class="a-btn dark wide" data-make ${names.length ? "" : "disabled"}>계정 ${names.length || ""}개 만들기</button>`}
             </section>
             <section class="a-card pad soft">
@@ -448,19 +517,20 @@ export async function renderAdmin(ctx) {
         } catch (ex) { toast(ex.message); mk.disabled = false; mk.textContent = `계정 ${names.length}개 만들기`; }
       };
       const pr = $("[data-print]");
-      if (pr) pr.onclick = () => printSlips(made);
+      if (pr) pr.onclick = () => { const period = periodOf(madeOn, settings.accessDays); printSlips(made.map((r) => ({ ...r, period }))); };
     }
 
-    function printSlips(list) {
-      document.getElementById("print-slips")?.remove();
-      const host = document.createElement("div");
-      host.id = "print-slips";
-      const period = periodOf(madeOn, settings.accessDays);
-      host.innerHTML = list.map((r) => `<div class="slip">${slipInner({ name: r.name, loginId: r.loginId, password: r.password, period, s: settings, esc })}</div>`).join("");
-      document.body.appendChild(host);
-      window.print();
-    }
     draw();
+  }
+
+  // 안내문 인쇄 (새 계정 · 다시 인쇄 공통): [{ name, loginId, password, period }]
+  function printSlips(list) {
+    document.getElementById("print-slips")?.remove();
+    const host = document.createElement("div");
+    host.id = "print-slips";
+    host.innerHTML = list.map((r) => `<div class="slip">${slipInner({ name: r.name, loginId: r.loginId, password: r.password, period: r.period, s: settings, esc })}</div>`).join("");
+    document.body.appendChild(host);
+    window.print();
   }
 
   // ───────────── 설정 (안내문 CBT 칸 · 수강 일수) ─────────────

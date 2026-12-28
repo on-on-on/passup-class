@@ -16,9 +16,10 @@
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminSetNames({ 아이디: "김*수" }) — 가운데를 가린 이름만
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
+//   adminDeleteStudent(userId, 아이디) — 계정과 기록을 모두 지움 (되돌릴 수 없음)
 //   adminSettings() → { cbtSite, cbtCode, accessDays } · adminSaveSettings({ cbtSite?, cbtCode?, accessDays? }) — 넘긴 값만 바꿈
 
-import { applyRanges } from "./progress.js?v=20261224a";
+import { applyRanges } from "./progress.js?v=20261228a";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -78,7 +79,7 @@ export function maskName(name) {
 }
 
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261224a");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261228a");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -193,7 +194,7 @@ function practiceAdmin(load, save, episodes, today) {
   return {
     async adminClasses() {
       const a = seed(load());
-      return a.classes.map((c) => ({ ...c, students: a.students.filter((s) => s.loginId.startsWith(c.id + "-")).length }));
+      return a.classes.map((c) => ({ ...c, students: a.students.filter((s) => s.loginId.startsWith(c.id + "-")).length, lastSeq: a.lastSeq?.[c.id] || 0 }));
     },
     async adminSaveClass({ id, name, start, days, perDay, openAll }) {
       const db = load(); const a = seed(db);
@@ -248,7 +249,7 @@ function practiceAdmin(load, save, episodes, today) {
     async adminCreateAccounts(classId, count) {
       const db = load(); const a = seed(db);
       const used = a.students.filter((s) => s.loginId.startsWith(classId + "-")).map((s) => Number(s.loginId.split("-")[1]) || 0);
-      let n = used.length ? Math.max(...used) : 0;
+      let n = Math.max(a.lastSeq?.[classId] || 0, ...used);
       const out = [];
       for (let i = 0; i < count; i++) {
         n++;
@@ -265,6 +266,15 @@ function practiceAdmin(load, save, episodes, today) {
       save(db);
     },
     async adminResetPassword() { return makePassword(); },
+    async adminDeleteStudent(userId, loginId) {
+      const db = load(); const a = seed(db);
+      if (!a.students.some((s) => s.userId === userId && s.loginId === loginId)) throw new Error("없는 수강생이에요.");
+      a.students = a.students.filter((s) => s.userId !== userId);
+      delete a.overrides[userId]; delete a.until[userId];
+      const [cls, no] = loginId.split("-");
+      (a.lastSeq ||= {})[cls] = Math.max(a.lastSeq[cls] || 0, Number(no) || 0);
+      save(db);
+    },
     async adminSettings() {
       const a = seed(load());
       return { cbtSite: "cbt.example.com", cbtCode: "123456", accessDays: 32, ...(a.settings || {}) };
@@ -442,6 +452,10 @@ async function supabaseApi(cfg) {
       const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "reset", userId } });
       if (error || !data?.password) { console.error(error, data); throw new Error(data?.error || "비밀번호를 바꾸지 못했어요."); }
       return data.password;
+    },
+    async adminDeleteStudent(userId, loginId) {
+      const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "delete", userId, loginId } });
+      if (error || !data?.deleted) { console.error(error, data); throw new Error(data?.error || "계정을 지우지 못했어요."); }
     },
   };
 }
