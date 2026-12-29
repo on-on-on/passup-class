@@ -2,9 +2,9 @@
 // 주소: #/admin/class/<반> (반·진도표) · #/admin/class/new · #/admin/progress/<반> (현황) · #/admin/roster/<반> (명단·계정) · #/admin/settings (설정)
 // 지키는 것: 수강생 이름은 브라우저에서 가운데를 *로 가린 것(김*수)만 서버로 보낸다. 온전한 이름은 안내문 인쇄에만 쓴다. 비밀번호는 만들 때 한 번만 보인다 → 안내문을 다시 뽑으면 비밀번호도 새로 만든다.
 
-import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261228a";
-import { lecLabel } from "./curriculum.js?v=20261228a";
-import qrcode from "./qr.js?v=20261228a";
+import { maskName, kstToday, addDays, addWeekdays, nextWeekday, weekdaysBetween } from "./api.js?v=20261230a";
+import { lecLabel } from "./curriculum.js?v=20261230a";
+import qrcode from "./qr.js?v=20261230a";
 
 const md = (d) => { if (!d) return "-"; const [, m, dd] = d.split("-").map(Number); return `${m}월 ${dd}일`; };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];

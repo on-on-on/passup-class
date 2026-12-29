@@ -19,7 +19,7 @@
 //   adminDeleteStudent(userId, 아이디) — 계정과 기록을 모두 지움 (되돌릴 수 없음)
 //   adminSettings() → { cbtSite, cbtCode, accessDays } · adminSaveSettings({ cbtSite?, cbtCode?, accessDays? }) — 넘긴 값만 바꿈
 
-import { applyRanges } from "./progress.js?v=20261228a";
+import { applyRanges } from "./progress.js?v=20261230a";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -79,7 +79,7 @@ export function maskName(name) {
 }
 
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261228a");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261230a");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
