@@ -15,11 +15,12 @@
 //   adminClasses() · adminSaveClass({ id, name, start, days, perDay, openAll }) · adminBoard(반)
 //   adminShift(userId, 'delay'|'early'|'clear') · adminExtend(userId)
 //   adminSetNames({ 아이디: "김*수" }) — 가운데를 가린 이름만
+//   adminSetGrades({ 아이디: 1 | 2 }) → { 아이디: { grade, accessUntil } } — 1급으로 바꾸면 수강 기간도 1급 일수까지 늘어남(줄지는 않음)
 //   adminCreateAccounts(반, 개수) → [{ loginId, password }] · adminResetPassword(userId) → 새 비밀번호
 //   adminDeleteStudent(userId, 아이디) — 계정과 기록을 모두 지움 (되돌릴 수 없음)
-//   adminSettings() → { cbtSite, cbtCode, accessDays } · adminSaveSettings({ cbtSite?, cbtCode?, accessDays? }) — 넘긴 값만 바꿈
+//   adminSettings() → { cbtSite, cbtCode, accessDays, accessDaysG1 } · adminSaveSettings({ cbtSite?, cbtCode?, accessDays?, accessDaysG1? }) — 넘긴 값만 바꿈
 
-import { applyRanges } from "./progress.js?v=20261230a";
+import { applyRanges } from "./progress.js?v=20261230b";
 
 export const kstToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -79,7 +80,7 @@ export function maskName(name) {
 }
 
 async function practiceApi() {
-  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261230a");
+  const { PRACTICE_DATA } = await import("./practice-data.js?v=20261230b");
   const KEY = "passup-class-practice";
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 저장 불가 */ } };
@@ -100,7 +101,8 @@ async function practiceApi() {
       const db = load();
       return {
         // 연습: 아이디가 all 로 시작하면 '처음부터 전부 열기' 반
-        me: { loginId: db.user?.loginId, className: "연습 반", daysLeft: null, startDate: today,
+        // 연습: 아이디가 g1 로 시작하면 1급
+        me: { loginId: db.user?.loginId, grade: String(db.user?.loginId || "").startsWith("g1") ? 1 : 2, className: "연습 반", daysLeft: null, startDate: today,
           endDate: addWeekdays(today, 19), openAll: String(db.user?.loginId || "").startsWith("all") },
         episodes: episodes.map((e) => {
           const isOpen = !!e.opensOn && e.opensOn <= today;
@@ -206,13 +208,13 @@ function practiceAdmin(load, save, episodes, today) {
     async adminBoard(classId) {
       const a = seed(load());
       const cls = a.classes.find((c) => c.id === classId) || a.classes[0];
-      const eps = sched(cls).map((e) => ({ id: e.id, unit: e.unit, part: e.part, title: e.title, opensOn: e.opensOn, scenes: 18, questions: 21 }));
+      const eps = sched(cls).map((e) => ({ id: e.id, unit: e.unit, part: e.part, title: e.title, opensOn: e.opensOn, scenes: 18, questions: 21, g1: !!e.g1 }));
       const students = a.students.filter((s) => s.loginId.startsWith(cls.id + "-")).map((s) => ({
-        ...s, accessUntil: a.until[s.userId] || addDays(cls.endDate, 60), lastWatchedAt: null, overrides: a.overrides[s.userId] || {},
+        ...s, grade: s.grade || 2, accessUntil: a.until[s.userId] || addDays(cls.endDate, 60), lastWatchedAt: null, overrides: a.overrides[s.userId] || {},
       }));
       const cells = [];
       for (const s of students) for (const e of eps) {
-        if (!(e.opensOn <= today)) continue;
+        if (!(e.opensOn <= today) || (e.g1 && s.grade !== 1)) continue;
         const r = fake(s.userId + e.id);
         if (r < 15) continue;
         const videoDone = r >= 35;
@@ -265,6 +267,19 @@ function practiceAdmin(load, save, episodes, today) {
       a.students.forEach((s) => { if (map[s.loginId]) s.nameMask = map[s.loginId]; });
       save(db);
     },
+    async adminSetGrades(map) {
+      const db = load(); const a = seed(db); const out = {};
+      const { accessDaysG1 } = await this.adminSettings();
+      a.students.forEach((s) => {
+        if (!map[s.loginId]) return;
+        s.grade = map[s.loginId];
+        const now = a.until[s.userId] || addDays(a.classes[0].endDate, 60), g1 = addDays(today, accessDaysG1 - 1);
+        if (s.grade === 1) a.until[s.userId] = now > g1 ? now : g1;
+        out[s.loginId] = { grade: s.grade, accessUntil: a.until[s.userId] || now };
+      });
+      save(db);
+      return out;
+    },
     async adminResetPassword() { return makePassword(); },
     async adminDeleteStudent(userId, loginId) {
       const db = load(); const a = seed(db);
@@ -277,7 +292,7 @@ function practiceAdmin(load, save, episodes, today) {
     },
     async adminSettings() {
       const a = seed(load());
-      return { cbtSite: "cbt.example.com", cbtCode: "123456", accessDays: 32, ...(a.settings || {}) };
+      return { cbtSite: "cbt.example.com", cbtCode: "123456", accessDays: 32, accessDaysG1: 62, ...(a.settings || {}) };
     },
     async adminSaveSettings(v) {
       const db = load(); const a = seed(db);
@@ -348,7 +363,7 @@ async function supabaseApi(cfg) {
       const { data: sess } = await sb.auth.getSession();
       const uid = sess.session?.user?.id;
       const [prof, sched, prog, scs, dones, mine] = await Promise.all([
-        sb.from("profiles").select("login_id, access_until, classes(name, start_date, end_date, open_all)").eq("user_id", uid).maybeSingle(),
+        sb.from("profiles").select("login_id, access_until, grade, classes(name, start_date, end_date, open_all)").eq("user_id", uid).maybeSingle(),
         sb.from("class_episodes").select("opens_on, episodes(id, unit, part, title, duration, sort, cbt_url)"),
         sb.from("episode_progress").select("episode_id, resume_at, max_reached, completed_at, last_watched_at"),
         all(() => sb.from("scenes").select("episode_id").order("episode_id").order("n")),
@@ -376,7 +391,7 @@ async function supabaseApi(cfg) {
         }))
         .map((e) => ({ ...e, isOpen: !!e.opensOn && e.opensOn <= today }))
         .sort((a, b) => a.sort - b.sort);
-      return { me: { loginId: p.login_id, className: p.classes?.name || "", daysLeft: daysLeft(until), startDate: p.classes?.start_date || null,
+      return { me: { loginId: p.login_id, grade: p.grade === 1 ? 1 : 2, className: p.classes?.name || "", daysLeft: daysLeft(until), startDate: p.classes?.start_date || null,
         endDate: p.classes?.end_date || null, openAll: !!p.classes?.open_all }, episodes };
     },
 
@@ -440,9 +455,10 @@ async function supabaseApi(cfg) {
     adminShift: (userId, mode) => rpc("admin_shift", { p_user: userId, p_mode: mode }, "바꾸지 못했어요."),
     adminExtend: (userId) => rpc("admin_extend", { p_user: userId, p_days: 30 }, "기간을 늘리지 못했어요."),
     adminSetNames: (names) => rpc("admin_set_names", { p_names: names }, "이름을 저장하지 못했어요."),
+    adminSetGrades: (grades) => rpc("admin_set_grades", { p_grades: grades }, "급수를 저장하지 못했어요."),
     adminSettings: () => rpc("admin_settings", {}, "설정을 불러오지 못했어요."),
-    adminSaveSettings: ({ cbtSite = null, cbtCode = null, accessDays = null }) =>
-      rpc("admin_save_settings", { p_cbt_site: cbtSite, p_cbt_code: cbtCode, p_access_days: accessDays == null ? null : Number(accessDays) }, "설정을 저장하지 못했어요."),
+    adminSaveSettings: ({ cbtSite = null, cbtCode = null, accessDays = null, accessDaysG1 = null }) =>
+      rpc("admin_save_settings", { p_cbt_site: cbtSite, p_cbt_code: cbtCode, p_access_days: accessDays == null ? null : Number(accessDays), p_access_days_g1: accessDaysG1 == null ? null : Number(accessDaysG1) }, "설정을 저장하지 못했어요."),
     async adminCreateAccounts(classId, count) {
       const { data, error } = await sb.functions.invoke("admin-users", { body: { action: "create", classId, count } });
       if (error || !Array.isArray(data?.accounts)) { console.error(error, data); throw new Error(data?.error || "계정을 만들지 못했어요."); }

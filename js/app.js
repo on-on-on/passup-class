@@ -4,11 +4,11 @@
 //       #/quiz (문제 풀이 탭) · #/quiz/<편> (문제) · #/quiz/<편>/result · #/wrong[/<편>[/<문제>]] (틀린 문제)
 //       #/admin… (관리자 — js/admin.js)
 
-import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261230a";
-import { icon } from "./icons.js?v=20261230a";
-import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261230a";
-import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261230a";
-import { CURRICULUM, LECTURE, lecLabel, lecFull, isReview } from "./curriculum.js?v=20261230a";
+import { createApi, kstToday, weekdaysBetween } from "./api.js?v=20261230b";
+import { icon } from "./icons.js?v=20261230b";
+import { createBunnyPlayer, createPracticePlayer } from "./player.js?v=20261230b";
+import { applyRanges, sceneAt, doneCount, watchedRatio, fmt, pad2 } from "./progress.js?v=20261230b";
+import { curriculumFor, LECTURE, lecLabel, lecFull, isReview } from "./curriculum.js?v=20261230b";
 
 const cfg = window.PASSUP_CONFIG || {};
 const app = document.getElementById("app");
@@ -102,7 +102,7 @@ async function route() {
   if (!user) return renderLogin();
   document.body.classList.toggle("admin", user.role === "admin");
   if (user.role === "admin") {
-    const { renderAdmin } = await import("./admin.js?v=20261230a");
+    const { renderAdmin } = await import("./admin.js?v=20261230b");
     cleanup = await renderAdmin({ api, app, user, esc, toast, go, icon, logo, route: [page, a, b] });
     return;
   }
@@ -205,7 +205,7 @@ async function renderHome(selId) {
   else if (me.daysLeft !== null && me.daysLeft <= 14) sub = `수강 기간 <span class="left">${me.daysLeft}일 남음</span>`;
 
   // 진도 띠: 1과목 중 몇 강 봤는지 · 누르면 전체 강의 목록 (폰·태블릿)
-  const pr = progParts(episodes, sel?.id);
+  const pr = progParts(episodes, sel?.id, me.grade);
   const strip = `<button class="prog" data-prog aria-label="전체 강의 목록 열기">
       <span class="prog-top"><span class="nm">${esc(pr.name)}</span>
         <span class="ct"><b>${pr.done}</b> / ${pr.total}강 다 봤어요${icon("chevronRight", { size: 16, color: "#6B6B67" })}</span></span>
@@ -371,8 +371,9 @@ function epSub(e, locked) {
 }
 
 // 보고 있는 과목 진도: 몇 강 다 봤는지 + 섹션별로 묶은 막대 (다 봄 · 지금 · 열림 · 준비 중)
-function progParts(episodes, selId) {
-  const subj = CURRICULUM.find((s) => s.no === LECTURE[selId]?.subject) || CURRICULUM[0];
+function progParts(episodes, selId, grade) {
+  const cur = curriculumFor(grade);
+  const subj = cur.find((s) => s.no === LECTURE[selId]?.subject) || cur[0];
   const byId = Object.fromEntries(episodes.map((e) => [e.id, e]));
   const ids = subj.sections.flatMap((sec) => sec.lectures.map(([id]) => id));
   const bar = `<span class="prog-bar" aria-hidden="true">${subj.sections.map((sec) => `<span class="grp" style="flex:${sec.lectures.length}">${sec.lectures.map(([id]) => {
@@ -424,7 +425,7 @@ function epListParts(home, selId, expired) {
       <span class="ep-txt"><span class="t">${no}강 ${esc(e.title)}</span><span class="s">${epSub(e, locked)}${locked ? "" : len}</span>${bar}</span>
     </button>`;
   };
-  const list = (side) => CURRICULUM.map((subj) => {
+  const list = (side) => curriculumFor(home.me.grade).map((subj) => {
     const n = subj.sections.reduce((k, sec) => k + sec.lectures.length, 0);
     if (!n) return `<div class="subj-head muted"><span class="nm">${subj.no}과목 ${esc(subj.name)}</span><span class="meta">준비 중</span></div>`;
     return `<div class="subj-head"><span class="nm">${subj.no}과목 ${esc(subj.name)}</span><span class="meta">${n}강</span></div>
@@ -469,7 +470,7 @@ function epListParts(home, selId, expired) {
 function openEpisodeList(home, selId, expired) {
   const { me } = home;
   const { list, onClick } = epListParts(home, selId, expired);
-  const pr = progParts(home.episodes, selId);
+  const pr = progParts(home.episodes, selId, home.me.grade);
 
   const back = document.createElement("div");
   back.className = "drawer-back";
