@@ -924,3 +924,18 @@ kbd { font-family: inherit; }
 @media (min-width: 700px) { .home-grid > .prog { order: 2; width: 100%; margin: 14px 0 0; } }
 @media (min-width: 1024px) { .home-grid > .prog { display: none; } }
 @media (hover: hover) { .prog:hover { box-shadow: var(--shadow); } }
+
+/* ── 급수 (1급 · 2급, 2026-12-30) ── */
+.g1 { font-style: normal; font-size: 11px; font-weight: 750; line-height: 1; padding: 3px 6px; border-radius: 6px; color: var(--bg); background: var(--ink); letter-spacing: -0.2px; }
+.nm-g { display: flex; align-items: center; gap: 5px; }
+.id-btn .nm-g > span { font-size: 12px; font-weight: 650; }
+.grade-row { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid #EDEDE8; }
+.grade-row .lb { font-size: 13px; font-weight: 700; color: var(--sub); }
+.seg-g { display: inline-flex; padding: 3px; border-radius: 12px; background: #EEEEE9; }
+.seg-g button { min-width: 64px; height: 38px; border: 0; border-radius: 9px; background: transparent; font-family: inherit; font-size: 14px; font-weight: 650; color: var(--sub); cursor: pointer; }
+.seg-g button[aria-pressed="true"] { background: #fff; color: var(--ink); font-weight: 750; box-shadow: 0 1px 3px rgba(18,18,18,.14); }
+.seg-g button:disabled { cursor: default; opacity: .6; }
+.seg-g button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg-g.sm button { min-width: 48px; height: 32px; font-size: 13px; }
+.cell.na { background: transparent; border-color: transparent; color: #C4C4BE; }
+.lg.na { background: transparent; border: 1px dashed #CFCFC8; }
